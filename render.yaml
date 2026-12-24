@@ -4,7 +4,7 @@ services:
     runtime: node
     region: singapore
     plan: free
-    rootDir: backend
+    rootDir: tort_house_app/tort_house_app/backend
     buildCommand: npm ci --omit=dev
     startCommand: npm start
     healthCheckPath: /health
@@ -33,7 +33,7 @@ services:
     runtime: node
     region: singapore
     plan: free
-    rootDir: admin_panel
+    rootDir: tort_house_app/tort_house_app/admin_panel
     buildCommand: npm ci && npm run build
     startCommand: npm run start
     envVars:
