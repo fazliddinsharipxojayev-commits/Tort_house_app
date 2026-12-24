@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { type Branch, type DeliveryZone, money, run } from "@/lib/admin";
-import { db } from "@/lib/supabase";
+import { db } from "@/lib/db";
 import { Dialog, EditorForm, Field, Icon } from "@/components/ui";
 
 /** Bitta narx va shu narxga yetkaziladigan joylar, har qatorda bittadan. */

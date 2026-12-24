@@ -319,7 +319,6 @@ begin
     (product_id, branch_id, in_stock, price_override, quantity)
   select p.id, b.branch_id,
     case
-      when c.lead_days > 0 then coalesce(old.in_stock, false)
       when s.item_id is null or not s.active or not i.active then false
       when coalesce(k.counted, true) then coalesce(s.quantity, 0) > 0
       else coalesce(s.quantity, 1) > 0

@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { loginToEmail, useSession } from "@/components/session";
 import { errorText } from "@/lib/admin";
 import { asset } from "@/lib/asset";
-import { db } from "@/lib/supabase";
+import { db } from "@/lib/db";
 
 export default function LoginPage() {
   const router = useRouter();

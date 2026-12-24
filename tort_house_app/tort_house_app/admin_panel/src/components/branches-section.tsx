@@ -11,7 +11,7 @@ import {
   run,
   saveOrder,
 } from "@/lib/admin";
-import { db } from "@/lib/supabase";
+import { db } from "@/lib/db";
 import { ZonesEditor, zonesText } from "@/components/zones-editor";
 import { MapPicker, type Point, openedFromDisk } from "@/components/map-picker";
 import {

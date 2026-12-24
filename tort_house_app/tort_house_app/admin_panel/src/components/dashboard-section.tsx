@@ -11,7 +11,7 @@ import {
   statusLabels,
   wantedText,
 } from "@/lib/admin";
-import { db } from "@/lib/supabase";
+import { db } from "@/lib/db";
 import { useSession } from "@/components/session";
 import { Empty, Heading, Ready, useLoaded } from "@/components/ui";
 

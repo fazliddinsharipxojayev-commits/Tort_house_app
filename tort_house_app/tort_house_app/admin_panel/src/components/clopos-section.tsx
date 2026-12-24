@@ -14,7 +14,7 @@ import {
   run,
   syncClopos,
 } from "@/lib/admin";
-import { db } from "@/lib/supabase";
+import { db } from "@/lib/db";
 import {
   Dialog,
   EditorForm,

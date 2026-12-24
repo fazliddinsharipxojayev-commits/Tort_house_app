@@ -10,7 +10,9 @@ Fayldan ochilganda filialning kartadagi joyi Google Maps'dan ko'chirib yoziladi.
 
 ## Render'ga joylash
 
-Monorepo ildizidagi `render.yaml` API, admin panel va PostgreSQL'ni birgalikda joylaydi. Barcha servislar Render'da ishlaydi. Sinov uchun bepul rejada API va panel uxlab qolishi mumkin, bepul PostgreSQL esa 30 kundan keyin tugaydi.
+Monorepo ildizidagi `render.yaml` API, admin panel va PostgreSQL'ni birgalikda joylaydi. Sinov uchun bepul rejada API va panel uxlab qolishi mumkin, bepul PostgreSQL esa 30 kundan keyin tugaydi.
+
+Admin panelni boshqa hostingga joylash ham mumkin. Admin build vaqtida `NEXT_PUBLIC_API_URL` ni Render API'ning ommaviy HTTPS manziliga sozlang. API hostingida `CORS_ORIGINS` ni admin panelning aniq HTTPS origin'iga sozlang (masalan, `https://admin.example.com`, oxirida `/` bo'lmasin). Bu panelni ma'lumotlar bazasiga emas, Tort House API'ga ulaydi.
 
 ## Kodni o'zgartirgandan keyin
 

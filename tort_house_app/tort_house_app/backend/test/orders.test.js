@@ -188,3 +188,42 @@ test("Clopos sync rejects an empty menu or stock list instead of deleting good d
   const stock = await pool.query("select quantity from clopos_stock where item_id = 34");
   assert.equal(stock.rows[0].quantity, 5);
 });
+
+test("Clopos zero stock hides products even in preorder categories", async (t) => {
+  const { database, pool } = await createTestDatabase();
+  t.after(() => database.close());
+  await pool.query(
+    `insert into clopos_branches
+       (branch_id, brand, client_id, venue_id, stock_at, menu_at)
+     values ('test', 'brand', 'client', 1, now(), now())`,
+  );
+  await pool.query("update categories set lead_days = 1 where id = 'cakes'");
+  await pool.query(
+    "insert into clopos_categories (id, name, app_category_id) values (12, 'Tortlar', 'cakes')",
+  );
+  await pool.query(
+    `insert into clopos_items (id, name, category_id, price)
+     values (34, 'Golden cake', 12, 75000)`,
+  );
+  await pool.query(
+    `insert into clopos_stock (branch_id, item_id, quantity)
+     values ('test', 34, 0)`,
+  );
+  await pool.query(
+    `insert into products (id, category_id, name, price, clopos_id)
+     values ('golden-cake', 'cakes', 'Golden cake', 75000, 34)`,
+  );
+  await pool.query(
+    `insert into product_branch_availability
+       (product_id, branch_id, in_stock, quantity)
+     values ('golden-cake', 'test', true, 0)`,
+  );
+
+  await pool.query("select apply_clopos()");
+
+  const result = await pool.query(
+    `select in_stock, quantity
+     from product_branch_availability where product_id = 'golden-cake'`,
+  );
+  assert.deepEqual(result.rows[0], { in_stock: false, quantity: 0 });
+});

@@ -62,11 +62,11 @@ class ProductCard extends ConsumerWidget {
                       right: 2,
                       child: FavouriteButton(productId: product.id),
                     ),
-                    if (quantity == 0)
+                    if ((product.stock ?? 0) > 0)
                       Positioned(
                         left: 8,
                         bottom: 14,
-                        child: _StockLabel(product: product),
+                        child: StockBadge(product: product),
                       ),
                     Positioned(
                       right: 8,
@@ -132,22 +132,16 @@ class ProductCard extends ConsumerWidget {
   }
 }
 
-/// «6 ta bor»: tanlangan filialdagi qoldiq. Oldindan tayyorlanadigan tortda
-/// chalg‘itmasligi uchun faqat mahsulot sahifasida yoziladi.
-class _StockLabel extends ConsumerWidget {
-  const _StockLabel({required this.product});
+/// Tanlangan filialdagi mavjud qoldiqni ko‘rsatadi.
+class StockBadge extends StatelessWidget {
+  const StockBadge({required this.product, super.key});
 
   final Product product;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final stock = product.stock ?? 0;
-    final preorder = ref.watch(
-      categoriesProvider.select(
-        (all) => all.any((c) => c.id == product.categoryId && c.leadDays > 0),
-      ),
-    );
-    if (stock <= 0 || preorder) return const SizedBox.shrink();
+  Widget build(BuildContext context) {
+    final stock = product.stock;
+    if (stock == null || stock <= 0) return const SizedBox.shrink();
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 6),
       decoration: BoxDecoration(

@@ -2,7 +2,7 @@
 
 import { type FormEvent, useCallback, useState } from "react";
 import { errorText, run } from "@/lib/admin";
-import { db } from "@/lib/supabase";
+import { db } from "@/lib/db";
 import { Field, Heading, Ready, SwitchRow, useLoaded, useToast } from "@/components/ui";
 
 type Settings = Record<string, unknown>;

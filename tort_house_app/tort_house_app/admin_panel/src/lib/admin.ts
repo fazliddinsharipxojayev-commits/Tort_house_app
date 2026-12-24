@@ -1,5 +1,5 @@
 import { asset } from "@/lib/asset";
-import { db } from "@/lib/supabase";
+import { db } from "@/lib/db";
 
 /** Yetkazib beriladigan joy (mahalla, qishloq) va uning narxi. */
 export type DeliveryZone = { id: string; name: string; fee: number };

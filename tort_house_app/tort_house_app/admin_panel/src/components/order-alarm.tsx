@@ -4,7 +4,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { type NewOrder, agoText, errorText, money, run, wantedText } from "@/lib/admin";
 import { audioReady, onAudioChange, startRing, unlockAudio } from "@/lib/alarm";
-import { db } from "@/lib/supabase";
+import { db } from "@/lib/db";
 import { useSession } from "@/components/session";
 import { Dialog, Icon, useToast } from "@/components/ui";
 

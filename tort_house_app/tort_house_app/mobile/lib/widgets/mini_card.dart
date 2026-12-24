@@ -58,6 +58,12 @@ class MiniProductCard extends ConsumerWidget {
                           },
                         ),
                       ),
+                      if ((product.stock ?? 0) > 0)
+                        Positioned(
+                          left: 7,
+                          bottom: 7,
+                          child: StockBadge(product: product),
+                        ),
                       Positioned(
                         right: 7,
                         bottom: 7,

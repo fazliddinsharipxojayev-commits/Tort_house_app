@@ -12,7 +12,7 @@ import {
 } from "react";
 import { type NewOrder, errorText, money, run } from "@/lib/admin";
 import { startRing, steadyInterval, stopRing, unlockAudio } from "@/lib/alarm";
-import { db } from "@/lib/supabase";
+import { db } from "@/lib/db";
 
 /** Yangi buyurtma bor-yo‘qligi shuncha vaqtda bir tekshiriladi. */
 /** Yangi buyurtma bazadan o‘zi yetib keladi. Bu esa jonli aloqa uzilib qolganda ehtiyot chorasi. */
