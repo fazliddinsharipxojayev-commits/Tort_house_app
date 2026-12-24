@@ -1,0 +1,10 @@
+services:
+  - type: web
+    name: tort-house-admin
+    runtime: node
+    rootDir: admin_panel
+    buildCommand: npm ci && npm run build
+    startCommand: npm run start
+    envVars:
+      - key: NEXT_PUBLIC_API_URL
+        sync: false

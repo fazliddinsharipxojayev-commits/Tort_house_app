@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="uz">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#fefcef">
+  <title>Tort House — Mobil ilova</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Playfair+Display:wght@500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="styles.css">
+  <script src="app.js" defer></script>
+</head>
+<body>
+  <div class="app-frame">
+    <div class="system-status" aria-hidden="true"><span>9:41</span><span class="system-status-icons"><svg viewBox="0 0 52 16"><path d="M1 14h3V9H1zM7 14h3V6H7zM13 14h3V3h-3zM19 14h3V1h-3z"/><path d="M29 5a8 8 0 0 1 11 0M31.5 8a4.5 4.5 0 0 1 6 0M34 11a1 1 0 0 1 1 0" fill="none"/><rect x="43" y="3" width="8" height="10" rx="2" fill="none"/><path d="M52 6v4"/></svg></span></div>
+    <main id="screen" class="screen" tabindex="-1"></main>
+    <nav id="bottom-nav" class="bottom-nav" aria-label="Asosiy navigatsiya"></nav>
+    <div class="gesture-indicator" aria-hidden="true"></div>
+  </div>
+  <div id="modal-root"></div>
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+</body>
+</html>
