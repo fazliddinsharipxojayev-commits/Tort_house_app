@@ -5,7 +5,7 @@ import '../models/bakery_models.dart';
 import 'mock_repository.dart';
 import 'repository.dart';
 
-/// Railway API bilan bitta backend. Internet bo‘lmasa, oxirgi yuklangan menyu
+/// Render API bilan bitta backend. Internet bo‘lmasa, oxirgi yuklangan menyu
 /// (u ham bo‘lmasa, ilova ichidagi nusxa) ko‘rsatiladi.
 class ApiRepository implements Repository {
   ApiRepository({required String baseUrl, required this.store, Dio? dio})

@@ -7,7 +7,7 @@
 | [`backend`](./backend) | Tort House API va PostgreSQL sxemasi |
 | `dist` | Tayyor fayllar: APK va internetga qo'yiladigan admin panel |
 
-Ilova va admin panel yangi Tort House API/PostgreSQL backendiga mo'ljallangan. Backend Railway'da, admin panel Render'da joylashtirilishi uchun `railway.json` va `render.yaml` konfiguratsiyalari tayyor. Hozircha joylashtirilmagan: Railway/Render manzillari, maxfiy sozlamalar va mavjud Supabase ma'lumotlarining ko'chirilishi talab qilinadi. Hozirgi tarqatilgan APK yangi backendga ulanmaydi; API manzili bilan qayta yig'ish kerak.
+Ilova va admin panel yangi Tort House API/PostgreSQL backendiga mo'ljallangan. `render.yaml` API, admin panel va ma'lumotlar bazasini bitta Render Blueprint orqali joylaydi. Hozircha joylashtirilmagan va eski ma'lumotlar ko'chirilmagan; Clopos va katalogni Render'da qo'lda sozlash kerak. Hozirgi tarqatilgan APK yangi backendga ulanmaydi; API manzili bilan qayta yig'ish kerak.
 
 `admin_panel/supabase` ichidagi migratsiyalar oldingi backend tarixi sifatida saqlangan, yangi hostingni sozlash uchun ishlatilmaydi.
 

@@ -2,7 +2,7 @@
 
 Flutter'da yozilgan, Android va iOS uchun. Android ID: `uz.torthouse.app`, eng past versiya Android 7.0 (API 24) va iOS 13. Ekran faqat tik holatda ishlaydi.
 
-Menyu, filiallar, narxlar, aksiyalar va buyurtmalar Tort House API orqali olinadi; admin panel shu API bilan ishlaydi. APKni yangi backendga ulash uchun `API_BASE_URL` ni Railway API manziliga sozlab yig'ing. `API_BASE_URL` bo'sh bo'lsa, ilova sinov ma'lumotlaridan foydalanadi.
+Menyu, filiallar, narxlar, aksiyalar va buyurtmalar Tort House API orqali olinadi; admin panel shu API bilan ishlaydi. APKni yangi backendga ulash uchun `API_BASE_URL` ni Render API manziliga sozlab yig'ing. `API_BASE_URL` bo'sh bo'lsa, ilova sinov ma'lumotlaridan foydalanadi.
 
 ## Ishga tushirish
 
@@ -47,7 +47,7 @@ dart run flutter_launcher_icons
 ## APK yig'ish
 
 ```powershell
-flutter build apk --release --dart-define=API_BASE_URL=https://YOUR-RAILWAY-API
+flutter build apk --release --dart-define=API_BASE_URL=https://YOUR-RENDER-API
 ```
 
 Tayyor fayl: `build\app\outputs\flutter-apk\app-release.apk`. U `android\app\tort-house.jks` kaliti bilan imzolanadi, paroli `android\key.properties` faylida. Shu ikki faylning nusxasini xavfsiz joyda saqlang va hech kimga bermang: ular yo'qolsa, yangi versiyani eskisining ustidan o'rnatib bo'lmaydi. Fayllar bo'lmasa, APK sinov kaliti bilan imzolanadi.

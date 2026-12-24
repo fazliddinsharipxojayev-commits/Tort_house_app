@@ -5,7 +5,7 @@
 - Yangi API/PostgreSQL uchun 10 ta test o'tdi: katalog, buyurtma shartlari va zaxirasi, Clopos API orqali menyu/qoldiq sinxronlash, buzilgan bo'sh javoblarda eski ma'lumotni saqlash, parol va tokenlar.
 - Admin panel: `npm run lint`, `npm run build` va `npx tsc --noEmit` o'tdi.
 - Flutter tekshiruvi bu muhitda qayta bajarilmadi: `flutter` CLI topilmadi. Backend manziliga o'tkazilgan mobil kod oldingi tekshiruvlarda tahlil va testdan o'tgan.
-- Railway/Render'ga hali joylashtirilmagan; yangi PostgreSQL bazasiga eski ma'lumotlar ko'chirilmagan va Clopos kalitlari qayta kiritilmagan.
+- Render'ga hali joylashtirilmagan; yangi PostgreSQL bazasi bo'sh va Clopos kalitlari qayta kiritilmagan.
 - `dist` dagi APK eski Supabase backendidan foydalanadi. Yangi API URL berilib deploy qilinmaguncha yangi backendga ulanadigan APK yo'q.
 
 ## O'tgan tekshiruvlar
