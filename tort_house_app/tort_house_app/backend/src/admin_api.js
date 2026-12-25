@@ -38,6 +38,11 @@ const primaryKeys = {
   clopos_stock: ["branch_id", "item_id"],
 };
 
+const jsonColumns = {
+  branches: new Set(["delivery_zones"]),
+  settings: new Set(["value"]),
+};
+
 let cloposSchedule = Promise.resolve();
 let cloposLoginTurn = Promise.resolve();
 
@@ -126,7 +131,7 @@ export function createAdminRouter(pool) {
       const assignments = entries.map(([key, value], index) => `${quote(key)} = $${values.length + index + 1}`);
       const result = await pool.query(
         `update ${quote(table)} set ${assignments.join(", ")}${where} returning *`,
-        [...values, ...entries.map(([, value]) => value)],
+        [...values, ...entries.map(([key, value]) => databaseValue(table, key, value))],
       );
       response.json(await addRelations(pool, table, result.rows, String(request.query.select ?? "")));
     } catch (error) {
@@ -301,7 +306,7 @@ async function upsertRow(pool, table, columns, row, conflictQuery) {
   const primary = (conflictQuery ? String(conflictQuery).split(",") : primaryKeys[table])
     .filter((column) => columns.includes(column));
   if (!primary?.length) throw Object.assign(new Error("Invalid conflict key."), { code: "22023" });
-  const values = entries.map(([, value]) => value);
+  const values = entries.map(([key, value]) => databaseValue(table, key, value));
   const placeholders = entries.map((_, index) => `$${index + 1}`);
   const updates = entries
     .filter(([key]) => !primary.includes(key))
@@ -321,6 +326,10 @@ async function upsertRow(pool, table, columns, row, conflictQuery) {
   const where = primary.map((key, index) => `${quote(key)} = $${index + 1}`).join(" and ");
   const existing = await pool.query(`select * from ${quote(table)} where ${where}`, keyValues);
   return existing.rows[0];
+}
+
+function databaseValue(table, column, value) {
+  return jsonColumns[table]?.has(column) ? JSON.stringify(value) : value;
 }
 
 function buildWhere(request, columns) {
