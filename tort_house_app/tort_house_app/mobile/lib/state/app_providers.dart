@@ -56,7 +56,7 @@ class CatalogController extends Notifier<CatalogState> {
     _running = null;
   });
 
-  /// Menyu eskirgan bo‘lsa yangilanadi: kassadagi qoldiq har 30 soniyada yangilanadi.
+  /// Ilovadagi katalog eskirgan bo‘lsa (50 soniyadan eski) backend’dan qayta olinadi.
   void refreshIfStale() {
     final loadedAt = _loadedAt;
     if (loadedAt == null ||

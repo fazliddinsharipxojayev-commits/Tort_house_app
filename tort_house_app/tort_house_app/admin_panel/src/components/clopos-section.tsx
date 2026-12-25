@@ -129,7 +129,7 @@ export function CloposSection() {
     <>
       <Heading
         title="Clopos"
-        hint="Narx va qoldiq kassadan o‘zi keladi: qoldiq har 30 soniyada, narx va yangi mahsulotlar har 30 daqiqada. Kassada hech narsa o‘zgartirilmaydi."
+        hint="Clopos qoldig‘i har 2 daqiqada, narx va yangi mahsulotlar har 30 daqiqada sinxronlanadi. Mobil ilova ochiq turganda katalogni taxminan har daqiqada yangilaydi. “Hozir yangilash” sinxronlashni darhol boshlaydi; kassadagi ma’lumot o‘zgartirilmaydi."
       >
         {state.data && state.data.connections.length > 0 && (
           <button
