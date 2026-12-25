@@ -66,6 +66,7 @@ test("Clopos API sync encrypts credentials, imports menu, and updates stock", as
             price: 75000,
             image: { large: "https://images.example/cake.jpg" },
             type: "GOODS",
+            quantity: 5,
           }]
         : route === "/products/stop-list"
           ? stockRows
@@ -132,7 +133,7 @@ test("Clopos API sync encrypts credentials, imports menu, and updates stock", as
   assert.equal(emptyStockResult.ok, false);
   assert.match(emptyStockResult.results[0].error, /miqdorlari topilmadi/);
   assert.match(emptyStockResult.results[0].error, /response keys \[success,data,total\]/);
-  assert.match(emptyStockResult.results[0].error, /product fields \[id,name,category_id,price,image,type\]/);
+  assert.match(emptyStockResult.results[0].error, /product fields \[id,name,category_id,price,image,type,quantity\]/);
   let stockState = await pool.query(
     `select stock.quantity, branch.stock_at, branch.last_error
      from clopos_stock stock
@@ -161,5 +162,8 @@ test("Clopos API sync encrypts credentials, imports menu, and updates stock", as
   const stopList = probe.results[0].probes.find((row) => row.path === "products/stop-list");
   assert.equal(stopList.status, 200);
   assert.equal(stopList.rows, 1);
+  const productsProbe = probe.results[0].probes.find((row) => row.path === "products");
+  assert.equal(productsProbe.rows, 1);
+  assert.deepEqual(productsProbe.quantityFields, ["quantity:number"]);
   assert.ok(probe.results[0].probes.every((row) => !Object.hasOwn(row, "data")));
 });

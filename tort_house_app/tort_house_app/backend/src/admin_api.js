@@ -617,6 +617,7 @@ async function probeClopos(pool, body) {
 
   const paths = [
     "", "docs", "swagger", "swagger.json", "openapi.json", "api-docs", "api-docs.json",
+    "products",
     "products/stop-list", "products/stock", "products/stock-list", "products/stock-balance",
     "products/quantity", "products/quantities", "products/balance", "products/balances",
     "products/remains", "products/availability", "products/leftovers",
@@ -892,13 +893,31 @@ class CloposClient {
       const documentedPaths = json?.paths && typeof json.paths === "object"
         ? Object.keys(json.paths).slice(0, 100)
         : [];
+      const rows = rowsOf(json);
+      const quantityFields = new Map();
+      const nestedFields = new Map([["meta", new Set()], ["setting", new Set()]]);
+      for (const row of rows.slice(0, 100)) {
+        for (const [key, value] of Object.entries(row)) {
+          if (/(quantity|stock|balance|limit|remain|available|net_output|amount)/i.test(key)) {
+            quantityFields.set(key, value === null ? "null" : Array.isArray(value) ? "array" : typeof value);
+          }
+        }
+        for (const [key, fields] of nestedFields) {
+          const value = row[key];
+          if (value && typeof value === "object") {
+            for (const field of Object.keys(value)) fields.add(field);
+          }
+        }
+      }
       return {
         path: path || "/",
         status,
         contentType,
         success: json?.success !== false,
-        rows: rowsOf(json).length,
+        rows: rows.length,
         shape: stockResponseShape(json),
+        quantityFields: [...quantityFields.entries()].map(([key, type]) => `${key}:${type}`),
+        nestedFields: Object.fromEntries([...nestedFields].map(([key, fields]) => [key, [...fields].slice(0, 30)])),
         documentedPaths,
       };
     }
