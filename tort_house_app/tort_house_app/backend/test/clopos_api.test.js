@@ -131,6 +131,7 @@ test("Clopos API sync encrypts credentials, imports menu, and updates stock", as
   const emptyStockResult = await syncClopos(pool, { mode: "stock", branch: "test" });
   assert.equal(emptyStockResult.ok, false);
   assert.match(emptyStockResult.results[0].error, /miqdorlari topilmadi/);
+  assert.match(emptyStockResult.results[0].error, /response keys \[success,data,total\]/);
   let stockState = await pool.query(
     `select stock.quantity, branch.stock_at, branch.last_error
      from clopos_stock stock

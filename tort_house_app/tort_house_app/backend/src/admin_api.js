@@ -638,7 +638,7 @@ async function syncCloposBranch(pool, branchId, withMenu) {
       };
       if (!stock.length) {
         return await finishWithStockError(
-          "Clopos qoldiq ro‘yxatida mahsulot miqdorlari topilmadi; eski qoldiq saqlandi.",
+          `Clopos qoldiq ro‘yxatida mahsulot miqdorlari topilmadi; eski qoldiq saqlandi. ${stockResponseShape(clopos.lastPage)}`,
         );
       }
       const coverage = await client.query(
@@ -658,7 +658,7 @@ async function syncCloposBranch(pool, branchId, withMenu) {
       const matched = Number(coverage.rows[0]?.matched) || 0;
       if (required > 0 && matched < required) {
         return await finishWithStockError(
-          "Clopos qoldiq ro‘yxatidagi faol mahsulotlar menyu bilan mos kelmadi; eski qoldiq saqlandi.",
+          `Clopos qoldiq ro‘yxatidagi faol mahsulotlar menyu bilan mos kelmadi (${matched}/${required}); eski qoldiq saqlandi. ${stockResponseShape(clopos.lastPage)}`,
         );
       }
       await client.query("select store_clopos_stock($1, $2::jsonb)", [
@@ -816,6 +816,7 @@ class CloposClient {
       return fresh;
     };
     const first = await this.get(path, { page: 1, limit: 100 });
+    this.lastPage = first;
     if (take(first) === 0) return [];
     const total = Number(first.total) || 0;
     for (let page = 2; page <= 120; page += 4) {
@@ -885,6 +886,21 @@ function stockItemsOf(json) {
       ? [{ id, quantity: Math.floor(quantity) }]
       : [];
   });
+}
+
+function stockResponseShape(response) {
+  const keys = (value) => {
+    if (Array.isArray(value)) return "array";
+    if (!value || typeof value !== "object") return String(value ?? "null");
+    return Object.keys(value).slice(0, 12).join(",") || "none";
+  };
+  const data = response?.data;
+  const rows = Array.isArray(data)
+    ? data
+    : data && typeof data === "object"
+      ? Object.values(data).find(Array.isArray) ?? []
+      : [];
+  return `API shape: response keys [${keys(response)}], data [${keys(data)}], row [${keys(rows[0])}].`;
 }
 
 function categoriesOf(rows) {
