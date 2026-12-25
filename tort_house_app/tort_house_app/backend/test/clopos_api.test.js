@@ -44,6 +44,7 @@ test("Clopos API sync encrypts credentials, imports menu, and updates stock", as
     [encrypted.encrypted, encrypted.iv, encrypted.authTag],
   );
 
+  let stockRows = [{ id: 34, quantity: 5 }];
   const server = createServer(async (request, response) => {
     let body = "";
     for await (const chunk of request) body += chunk;
@@ -67,7 +68,7 @@ test("Clopos API sync encrypts credentials, imports menu, and updates stock", as
             type: "GOODS",
           }]
         : route === "/products/stop-list"
-          ? [{ id: 34, limit: 5 }]
+          ? stockRows
           : null;
     if (!payload) {
       response.writeHead(404);
@@ -111,4 +112,44 @@ test("Clopos API sync encrypts credentials, imports menu, and updates stock", as
     image_url: "https://images.example/cake.jpg",
     quantity: 5,
   });
+
+  stockRows = [{ id: 34, limit: 0 }];
+  const zeroStockResult = await syncClopos(pool, { mode: "stock", branch: "test" });
+  assert.equal(zeroStockResult.ok, true);
+  let savedQuantity = await pool.query(
+    "select quantity from clopos_stock where branch_id = 'test' and item_id = 34",
+  );
+  assert.equal(savedQuantity.rows[0].quantity, 0);
+
+  stockRows = [{ id: 34, quantity: 5 }];
+  const restoredStockResult = await syncClopos(pool, { mode: "stock", branch: "test" });
+  assert.equal(restoredStockResult.ok, true);
+  const firstStockAt = (await pool.query(
+    "select stock_at from clopos_branches where branch_id = 'test'",
+  )).rows[0].stock_at;
+  stockRows = [];
+  const emptyStockResult = await syncClopos(pool, { mode: "stock", branch: "test" });
+  assert.equal(emptyStockResult.ok, false);
+  assert.match(emptyStockResult.results[0].error, /miqdorlari topilmadi/);
+  let stockState = await pool.query(
+    `select stock.quantity, branch.stock_at, branch.last_error
+     from clopos_stock stock
+     join clopos_branches branch using (branch_id)
+     where stock.branch_id = 'test' and stock.item_id = 34`,
+  );
+  assert.equal(stockState.rows[0].quantity, 5);
+  assert.equal(stockState.rows[0].stock_at.getTime(), firstStockAt.getTime());
+
+  stockRows = [{ id: 999, quantity: 2 }];
+  const mismatchedStockResult = await syncClopos(pool, { mode: "stock", branch: "test" });
+  assert.equal(mismatchedStockResult.ok, false);
+  assert.match(mismatchedStockResult.results[0].error, /menyu bilan mos kelmadi/);
+  stockState = await pool.query(
+    `select stock.quantity, branch.stock_at, branch.last_error
+     from clopos_stock stock
+     join clopos_branches branch using (branch_id)
+     where stock.branch_id = 'test' and stock.item_id = 34`,
+  );
+  assert.equal(stockState.rows[0].quantity, 5);
+  assert.equal(stockState.rows[0].stock_at.getTime(), firstStockAt.getTime());
 });

@@ -613,12 +613,10 @@ async function syncCloposBranch(pool, branchId, withMenu) {
       const items = itemsOf(await clopos.all("products"), skipped);
       menu = { categories: categories.filter((row) => !skipped.has(row.id)), items };
     }
-    const stock = rowsOf(await clopos.get("products/stop-list")).map((row) => ({
-      id: integer(row.id),
-      quantity: Math.max(0, Math.floor(Number(row.limit) || 0)),
-    }));
+    const stock = stockItemsOf(await clopos.all("products/stop-list"));
 
     const client = await pool.connect();
+    let committed = false;
     try {
       await client.query("begin");
       if (menu) {
@@ -629,6 +627,40 @@ async function syncCloposBranch(pool, branchId, withMenu) {
         ]);
         await client.query("select import_clopos_items()");
       }
+      const finishWithStockError = async (message) => {
+        await client.query(
+          "update clopos_branches set last_error = $2, error_at = now() where branch_id = $1",
+          [branchId, message],
+        );
+        await client.query("commit");
+        committed = true;
+        return { branch: branchId, ok: false, error: message, items: menu?.items.length ?? null, stock: stock.length };
+      };
+      if (!stock.length) {
+        return await finishWithStockError(
+          "Clopos qoldiq ro‘yxatida mahsulot miqdorlari topilmadi; eski qoldiq saqlandi.",
+        );
+      }
+      const coverage = await client.query(
+        `select count(*) filter (where stock.active)::int as required,
+                count(*) filter (
+                  where stock.active and exists (
+                    select 1
+                    from jsonb_to_recordset($2::jsonb) incoming(id integer)
+                    where incoming.id = stock.item_id
+                  )
+                )::int as matched
+         from clopos_stock stock
+         where stock.branch_id = $1`,
+        [branchId, JSON.stringify(stock)],
+      );
+      const required = Number(coverage.rows[0]?.required) || 0;
+      const matched = Number(coverage.rows[0]?.matched) || 0;
+      if (required > 0 && matched < required) {
+        return await finishWithStockError(
+          "Clopos qoldiq ro‘yxatidagi faol mahsulotlar menyu bilan mos kelmadi; eski qoldiq saqlandi.",
+        );
+      }
       await client.query("select store_clopos_stock($1, $2::jsonb)", [
         branchId,
         JSON.stringify(stock),
@@ -637,7 +669,7 @@ async function syncCloposBranch(pool, branchId, withMenu) {
       await client.query("commit");
       return { branch: branchId, ok: true, items: menu?.items.length ?? null, stock: stock.length };
     } catch (error) {
-      await client.query("rollback");
+      if (!committed) await client.query("rollback");
       throw error;
     } finally {
       client.release();
@@ -648,7 +680,7 @@ async function syncCloposBranch(pool, branchId, withMenu) {
       : error?.message === "SHORT_MENU"
         ? "Clopos menyuni to‘liq bermadi, eski menyu saqlab qolindi."
         : error?.message === "EMPTY_STOCK"
-          ? "Clopos qoldiq ro‘yxatini bo‘sh qaytardi; eski qoldiq saqlandi."
+          ? "Clopos qoldiq ro‘yxati bo‘sh; eski qoldiq saqlandi."
           : "Clopos ma’lumotini yangilab bo‘lmadi.";
     console.error(`Clopos sync failed for branch ${branchId}:`, error?.message ?? error);
     await pool.query(
@@ -832,6 +864,27 @@ function integer(value) {
 function rowsOf(json) {
   if (Array.isArray(json.data)) return json.data;
   return Array.isArray(json.data?.data) ? json.data.data : [];
+}
+
+function stockItemsOf(json) {
+  const rows = Array.isArray(json) ? json : rowsOf(json);
+  return rows.flatMap((row) => {
+    const id = integer(row.id ?? row.product_id);
+    const rawQuantity = row.quantity ?? row.limit;
+    if (
+      !id
+      || rawQuantity === null
+      || rawQuantity === undefined
+      || (typeof rawQuantity !== "number" && typeof rawQuantity !== "string")
+      || String(rawQuantity).trim() === ""
+    ) {
+      return [];
+    }
+    const quantity = Number(rawQuantity);
+    return Number.isFinite(quantity) && quantity >= 0
+      ? [{ id, quantity: Math.floor(quantity) }]
+      : [];
+  });
 }
 
 function categoriesOf(rows) {
