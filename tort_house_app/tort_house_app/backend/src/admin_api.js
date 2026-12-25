@@ -607,10 +607,12 @@ async function syncCloposBranch(pool, branchId, withMenu) {
     if (!connection) throw new CloposProblem("Bu filial Clopos’ga ulanmagan.");
     const clopos = new CloposClient(pool, connection);
     let menu = null;
+    let productRows = [];
     if (withMenu) {
       const categories = categoriesOf(await clopos.all("categories"));
       const skipped = new Set(categories.filter((row) => /zakaz/i.test(row.name)).map((row) => row.id));
-      const items = itemsOf(await clopos.all("products"), skipped);
+      productRows = await clopos.all("products");
+      const items = itemsOf(productRows, skipped);
       menu = { categories: categories.filter((row) => !skipped.has(row.id)), items };
     }
     const stock = stockItemsOf(await clopos.all("products/stop-list"));
@@ -638,7 +640,7 @@ async function syncCloposBranch(pool, branchId, withMenu) {
       };
       if (!stock.length) {
         return await finishWithStockError(
-          `Clopos qoldiq ro‘yxatida mahsulot miqdorlari topilmadi; eski qoldiq saqlandi. ${stockResponseShape(clopos.lastPage)}`,
+          `Clopos qoldiq ro‘yxatida mahsulot miqdorlari topilmadi; eski qoldiq saqlandi. ${stockResponseShape(clopos.lastPage, productRows)}`,
         );
       }
       const coverage = await client.query(
@@ -658,7 +660,7 @@ async function syncCloposBranch(pool, branchId, withMenu) {
       const matched = Number(coverage.rows[0]?.matched) || 0;
       if (required > 0 && matched < required) {
         return await finishWithStockError(
-          `Clopos qoldiq ro‘yxatidagi faol mahsulotlar menyu bilan mos kelmadi (${matched}/${required}); eski qoldiq saqlandi. ${stockResponseShape(clopos.lastPage)}`,
+          `Clopos qoldiq ro‘yxatidagi faol mahsulotlar menyu bilan mos kelmadi (${matched}/${required}); eski qoldiq saqlandi. ${stockResponseShape(clopos.lastPage, productRows)}`,
         );
       }
       await client.query("select store_clopos_stock($1, $2::jsonb)", [
@@ -888,19 +890,20 @@ function stockItemsOf(json) {
   });
 }
 
-function stockResponseShape(response) {
+function stockResponseShape(response, productRows = []) {
   const keys = (value) => {
     if (Array.isArray(value)) return "array";
     if (!value || typeof value !== "object") return String(value ?? "null");
     return Object.keys(value).slice(0, 12).join(",") || "none";
   };
+  const productFields = [...new Set(productRows.flatMap((row) => Object.keys(row)))].slice(0, 24);
   const data = response?.data;
   const rows = Array.isArray(data)
     ? data
     : data && typeof data === "object"
       ? Object.values(data).find(Array.isArray) ?? []
       : [];
-  return `API shape: response keys [${keys(response)}], data [${keys(data)}], row [${keys(rows[0])}].`;
+  return `API shape: response keys [${keys(response)}], data [${keys(data)}], row [${keys(rows[0])}], product fields [${productFields.join(",") || "none"}].`;
 }
 
 function categoriesOf(rows) {

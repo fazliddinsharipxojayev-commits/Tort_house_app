@@ -128,10 +128,11 @@ test("Clopos API sync encrypts credentials, imports menu, and updates stock", as
     "select stock_at from clopos_branches where branch_id = 'test'",
   )).rows[0].stock_at;
   stockRows = [];
-  const emptyStockResult = await syncClopos(pool, { mode: "stock", branch: "test" });
+  const emptyStockResult = await syncClopos(pool, { mode: "menu", branch: "test" });
   assert.equal(emptyStockResult.ok, false);
   assert.match(emptyStockResult.results[0].error, /miqdorlari topilmadi/);
   assert.match(emptyStockResult.results[0].error, /response keys \[success,data,total\]/);
+  assert.match(emptyStockResult.results[0].error, /product fields \[id,name,category_id,price,image,type\]/);
   let stockState = await pool.query(
     `select stock.quantity, branch.stock_at, branch.last_error
      from clopos_stock stock
