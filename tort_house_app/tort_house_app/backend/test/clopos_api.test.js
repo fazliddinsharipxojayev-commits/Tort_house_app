@@ -165,5 +165,6 @@ test("Clopos API sync encrypts credentials, imports menu, and updates stock", as
   const productsProbe = probe.results[0].probes.find((row) => row.path === "products");
   assert.equal(productsProbe.rows, 1);
   assert.deepEqual(productsProbe.quantityFields, ["quantity:number"]);
+  assert.ok(probe.results[0].probes.some((row) => row.path === "products?page=2"));
   assert.ok(probe.results[0].probes.every((row) => !Object.hasOwn(row, "data")));
 });

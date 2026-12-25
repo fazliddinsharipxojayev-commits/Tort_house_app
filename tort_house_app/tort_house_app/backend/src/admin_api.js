@@ -634,6 +634,7 @@ async function probeClopos(pool, body) {
         paths.slice(index, index + 4).map((path) => clopos.inspect(path)),
       ));
     }
+    probes.push(await clopos.inspect("products", 2));
     return { ok: true, results: [{ branch, ok: true, probes }] };
   } catch (error) {
     console.error(`Clopos read-only probe failed for branch ${branch}:`, error?.message ?? error);
@@ -871,8 +872,8 @@ class CloposClient {
     return [...found.values()];
   }
 
-  async inspect(path) {
-    const params = new URLSearchParams({ page: "1", limit: "100" });
+  async inspect(path, page = 1) {
+    const params = new URLSearchParams({ page: String(page), limit: "100" });
     const url = `${this.base}${path ? `/${path}` : ""}?${params}`;
     let rejected = "";
     for (let attempt = 0; ; attempt += 1) {
@@ -895,7 +896,11 @@ class CloposClient {
         : [];
       const rows = rowsOf(json);
       const quantityFields = new Map();
-      const nestedFields = new Map([["meta", new Set()], ["setting", new Set()]]);
+      const nestedFields = new Map([
+        ["meta", new Set()],
+        ["meta.availability", new Set()],
+        ["setting", new Set()],
+      ]);
       for (const row of rows.slice(0, 100)) {
         for (const [key, value] of Object.entries(row)) {
           if (/(quantity|stock|balance|limit|remain|available|net_output|amount)/i.test(key)) {
@@ -903,14 +908,19 @@ class CloposClient {
           }
         }
         for (const [key, fields] of nestedFields) {
-          const value = row[key];
+          const value = key === "meta.availability" ? row.meta?.availability : row[key];
           if (value && typeof value === "object") {
-            for (const field of Object.keys(value)) fields.add(field);
+            const entries = Array.isArray(value) ? value : [value];
+            for (const entry of entries) {
+              if (entry && typeof entry === "object") {
+                for (const field of Object.keys(entry)) fields.add(field);
+              }
+            }
           }
         }
       }
       return {
-        path: path || "/",
+        path: page === 1 ? path || "/" : `${path}?page=${page}`,
         status,
         contentType,
         success: json?.success !== false,
