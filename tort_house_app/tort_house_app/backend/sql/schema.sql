@@ -145,6 +145,8 @@ create table if not exists clopos_branches (
   client_id text not null,
   venue_id integer not null check (venue_id > 0),
   integrator_id text not null default '',
+  open_api_client_id text not null default '',
+  open_api_installation_id text not null default '',
   enabled boolean not null default true,
   stock_at timestamptz,
   menu_at timestamptz,
@@ -153,18 +155,36 @@ create table if not exists clopos_branches (
   stock_count integer
 );
 
+alter table clopos_branches
+  add column if not exists open_api_client_id text not null default '',
+  add column if not exists open_api_installation_id text not null default '';
+
 create table if not exists clopos_secrets (
   branch_id text primary key references clopos_branches(branch_id) on delete cascade,
   encrypted_secret bytea not null,
   iv bytea not null,
-  auth_tag bytea not null
+  auth_tag bytea not null,
+  open_api_encrypted_secret bytea,
+  open_api_iv bytea,
+  open_api_auth_tag bytea
 );
+
+alter table clopos_secrets
+  add column if not exists open_api_encrypted_secret bytea,
+  add column if not exists open_api_iv bytea,
+  add column if not exists open_api_auth_tag bytea;
 
 create table if not exists clopos_tokens (
   branch_id text primary key references clopos_branches(branch_id) on delete cascade,
   token text not null,
-  expires_at timestamptz not null
+  expires_at timestamptz not null,
+  open_api_token text,
+  open_api_expires_at timestamptz
 );
+
+alter table clopos_tokens
+  add column if not exists open_api_token text,
+  add column if not exists open_api_expires_at timestamptz;
 
 create table if not exists clopos_categories (
   id integer primary key,

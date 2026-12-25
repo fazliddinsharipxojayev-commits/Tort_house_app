@@ -296,12 +296,28 @@ function ConnectionEditor({
   const [secret, setSecret] = useState("");
   const [venue, setVenue] = useState(current ? String(current.venue_id) : (venues[branch.id] ?? ""));
   const [integrator, setIntegrator] = useState(sample?.integrator_id ?? "");
+  const [openApiClientId, setOpenApiClientId] = useState(
+    current?.open_api_client_id ?? connections.find((row) => row.open_api_client_id)?.open_api_client_id ?? "",
+  );
+  const [openApiSecret, setOpenApiSecret] = useState("");
+  const [installationId, setInstallationId] = useState(current?.open_api_installation_id ?? "");
 
   async function save() {
     if (!brand.trim()) return "Clopos brendini yozing.";
     if (!clientId.trim()) return "Client ID’ni yozing.";
     if (!secret.trim() && !current) return "Client Secret’ni yozing.";
     if (!/^\d{1,6}$/.test(venue.trim()) || Number(venue) < 1) return "Venue ID raqam bo‘lsin, masalan 2.";
+    const openApiConfigured = Boolean(openApiClientId.trim() || openApiSecret.trim() || installationId.trim());
+    if (openApiConfigured) {
+      if (!openApiClientId.trim()) return "Open API App Client ID’ni yozing.";
+      if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(installationId.trim())) {
+        return "Open API Installation ID UUID formatida bo‘lsin.";
+      }
+      const hasAppSecret = connections.some(
+        (row) => row.open_api_client_id === openApiClientId.trim() && row.open_api_installation_id,
+      );
+      if (!openApiSecret.trim() && !hasAppSecret) return "Open API App Client Secret’ni yozing.";
+    }
     const { error } = await db().rpc("clopos_save_branch", {
       target_branch: branch.id,
       brand: brand.trim(),
@@ -309,6 +325,9 @@ function ConnectionEditor({
       client_secret: secret.trim(),
       venue_id: Number(venue),
       integrator_id: integrator.trim(),
+      open_api_client_id: openApiClientId.trim(),
+      open_api_client_secret: openApiSecret.trim(),
+      open_api_installation_id: installationId.trim(),
     });
     if (error) throw error;
     const problem = await syncClopos(branch.id);
@@ -356,6 +375,27 @@ function ConnectionEditor({
         </Field>
         <Field label="Integrator ID" hint="Clopos sizga bergan bo‘lsagina yozing, aks holda bo‘sh qoldiring." full>
           <input value={integrator} onChange={(event) => setIntegrator(event.target.value)} autoCapitalize="none" autoComplete="off" spellCheck={false} />
+        </Field>
+        <Field
+          label="Open API App Client ID (qoldiq)"
+          hint="Developer Portal’dagi ilova Client ID’si. Boshqa filialga kiritilgan ayni ID’dan foydalanishingiz mumkin."
+          full
+        >
+          <input value={openApiClientId} onChange={(event) => setOpenApiClientId(event.target.value)} autoCapitalize="none" autoComplete="off" spellCheck={false} />
+        </Field>
+        <Field
+          label="Open API App Client Secret"
+          hint={current?.open_api_installation_id ? "Bo‘sh qoldirsangiz, saqlangan yoki shu App ID bilan oldin saqlangan kalit ishlatiladi." : "Developer Portal’dan olingan App Secret. Saqlangach ko‘rsatilmaydi."}
+          full
+        >
+          <input type="password" value={openApiSecret} onChange={(event) => setOpenApiSecret(event.target.value)} autoComplete="new-password" />
+        </Field>
+        <Field
+          label="Open API Installation ID"
+          hint="Developer Portal → Installations’dan oling. Ilova shu filial/brandga o‘rnatilgan bo‘lishi va inventory.stock:read ruxsati berilishi kerak."
+          full
+        >
+          <input value={installationId} onChange={(event) => setInstallationId(event.target.value)} autoCapitalize="none" autoComplete="off" spellCheck={false} />
         </Field>
       </EditorForm>
     </Dialog>

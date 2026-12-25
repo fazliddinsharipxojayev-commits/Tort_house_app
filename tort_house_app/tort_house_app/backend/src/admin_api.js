@@ -17,7 +17,7 @@ const tables = {
   promos: ["id", "title", "subtitle", "code", "style", "cta_label", "cta_action", "discount_percent", "first_order_only", "sort_order", "active", "starts_at", "ends_at", "image_url"],
   settings: ["key", "value"],
   orders: ["id", "number", "method", "branch_id", "customer_name", "customer_phone", "address", "delivery_zone", "latitude", "longitude", "courier_note", "comment", "payment", "wanted_date", "wanted_time", "items_total", "delivery_fee", "discount", "promo_code", "total", "status", "was_ready", "access_token", "created_at", "updated_at"],
-  clopos_branches: ["branch_id", "brand", "client_id", "venue_id", "integrator_id", "enabled", "stock_at", "menu_at", "last_error", "error_at", "stock_count"],
+  clopos_branches: ["branch_id", "brand", "client_id", "venue_id", "integrator_id", "open_api_client_id", "open_api_installation_id", "enabled", "stock_at", "menu_at", "last_error", "error_at", "stock_count"],
   clopos_categories: ["id", "name", "app_category_id", "counted"],
   clopos_items: ["id", "name", "category_id", "price", "image_url", "active", "ignored"],
   clopos_stock: ["branch_id", "item_id", "price", "active", "quantity"],
@@ -45,6 +45,7 @@ const jsonColumns = {
 
 let cloposSchedule = Promise.resolve();
 let cloposLoginTurn = Promise.resolve();
+let cloposOpenApiLoginTurn = Promise.resolve();
 
 export function startCloposSyncSchedule(pool) {
   for (const [mode, interval] of [["stock", 2 * 60_000], ["menu", 30 * 60_000]]) {
@@ -472,9 +473,22 @@ async function runAdminRpc(pool, name, args, admin) {
     const brand = String(args.brand ?? "").trim();
     const clientId = String(args.client_id ?? "").trim();
     const clientSecret = String(args.client_secret ?? "").trim();
+    const openApiClientId = String(args.open_api_client_id ?? "").trim();
+    const openApiClientSecret = String(args.open_api_client_secret ?? "").trim();
+    const openApiInstallationId = String(args.open_api_installation_id ?? "").trim();
     const venueId = Number(args.venue_id);
+    const openApiConfigured = Boolean(openApiClientId || openApiClientSecret || openApiInstallationId);
     if (!branch || !brand || !clientId || !Number.isInteger(venueId) || venueId < 1) {
       throw Object.assign(new Error("CLOPOS_FIELDS"), { code: "CLOPOS_FIELDS" });
+    }
+    if (
+      openApiConfigured
+      && (!openApiClientId || !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(openApiInstallationId))
+    ) {
+      throw Object.assign(
+        new Error("Open API App Client ID va to‘g‘ri Installation ID birga kiritilishi kerak."),
+        { code: "22023" },
+      );
     }
     const existing = await pool.query(
       "select 1 from clopos_secrets where branch_id = $1",
@@ -483,15 +497,46 @@ async function runAdminRpc(pool, name, args, admin) {
     if (!clientSecret && !existing.rowCount) {
       throw Object.assign(new Error("CLOPOS_SECRET"), { code: "CLOPOS_SECRET" });
     }
+    let reusableOpenApiSecret = null;
+    if (openApiConfigured && !openApiClientSecret) {
+      const saved = await pool.query(
+        `select secret.open_api_encrypted_secret, secret.open_api_iv, secret.open_api_auth_tag
+         from clopos_branches branch
+         join clopos_secrets secret using (branch_id)
+         where branch.open_api_client_id = $1
+           and secret.open_api_encrypted_secret is not null
+         order by (branch.branch_id = $2) desc
+         limit 1`,
+        [openApiClientId, branch],
+      );
+      reusableOpenApiSecret = saved.rows[0] ?? null;
+      if (!reusableOpenApiSecret) {
+        throw Object.assign(
+          new Error("Open API App Client Secret’ni kiriting."),
+          { code: "22023" },
+        );
+      }
+    }
     await pool.query(
       `insert into clopos_branches
-         (branch_id, brand, client_id, venue_id, integrator_id, enabled, last_error, error_at)
-       values ($1, $2, $3, $4, $5, true, '', null)
+         (branch_id, brand, client_id, venue_id, integrator_id,
+          open_api_client_id, open_api_installation_id, enabled, last_error, error_at)
+       values ($1, $2, $3, $4, $5, $6, $7, true, '', null)
        on conflict (branch_id) do update
          set brand = excluded.brand, client_id = excluded.client_id,
              venue_id = excluded.venue_id, integrator_id = excluded.integrator_id,
+             open_api_client_id = excluded.open_api_client_id,
+             open_api_installation_id = excluded.open_api_installation_id,
              enabled = true, last_error = '', error_at = null`,
-      [branch, brand, clientId, venueId, String(args.integrator_id ?? "").trim()],
+      [
+        branch,
+        brand,
+        clientId,
+        venueId,
+        String(args.integrator_id ?? "").trim(),
+        openApiClientId,
+        openApiInstallationId,
+      ],
     );
     if (clientSecret) {
       const encrypted = encryptSecret(clientSecret, requiredEnv("CLOPOS_ENCRYPTION_KEY"));
@@ -502,6 +547,34 @@ async function runAdminRpc(pool, name, args, admin) {
            set encrypted_secret = excluded.encrypted_secret,
                iv = excluded.iv, auth_tag = excluded.auth_tag`,
         [branch, encrypted.encrypted, encrypted.iv, encrypted.authTag],
+      );
+    }
+    if (openApiClientSecret) {
+      const encrypted = encryptSecret(openApiClientSecret, requiredEnv("CLOPOS_ENCRYPTION_KEY"));
+      await pool.query(
+        `update clopos_secrets
+         set open_api_encrypted_secret = $2, open_api_iv = $3, open_api_auth_tag = $4
+         where branch_id = $1`,
+        [branch, encrypted.encrypted, encrypted.iv, encrypted.authTag],
+      );
+    } else if (reusableOpenApiSecret && reusableOpenApiSecret.open_api_encrypted_secret) {
+      await pool.query(
+        `update clopos_secrets
+         set open_api_encrypted_secret = $2, open_api_iv = $3, open_api_auth_tag = $4
+         where branch_id = $1`,
+        [
+          branch,
+          reusableOpenApiSecret.open_api_encrypted_secret,
+          reusableOpenApiSecret.open_api_iv,
+          reusableOpenApiSecret.open_api_auth_tag,
+        ],
+      );
+    } else if (!openApiConfigured) {
+      await pool.query(
+        `update clopos_secrets
+         set open_api_encrypted_secret = null, open_api_iv = null, open_api_auth_tag = null
+         where branch_id = $1`,
+        [branch],
       );
     }
     await pool.query("delete from clopos_tokens where branch_id = $1", [branch]);
@@ -576,10 +649,9 @@ async function runAdminRpc(pool, name, args, admin) {
 }
 
 export async function syncClopos(pool, body) {
-  if (body.mode !== undefined && !["stock", "menu", "probe"].includes(body.mode)) {
+  if (body.mode !== undefined && !["stock", "menu"].includes(body.mode)) {
     throw Object.assign(new Error("Invalid Clopos sync mode."), { code: "22023" });
   }
-  if (body.mode === "probe") return probeClopos(pool, body);
   const withMenu = body.mode === "menu";
   const branchResult = body.branch
     ? await pool.query(
@@ -602,61 +674,24 @@ export async function syncClopos(pool, body) {
   return { ok: results.every((row) => row.ok), results };
 }
 
-async function probeClopos(pool, body) {
-  const branch = String(body.branch ?? "");
-  if (!branch) {
-    return { ok: false, error: "Sinov uchun bitta filialni tanlang.", results: [] };
-  }
-  const branchResult = await pool.query(
-    "select branch_id from clopos_branches where branch_id = $1 and enabled",
-    [branch],
-  );
-  if (!branchResult.rowCount) {
-    return { ok: false, error: "Filial topilmadi yoki Clopos ulanmagan.", results: [] };
-  }
-
-  const paths = [
-    "", "docs", "swagger", "swagger.json", "openapi.json", "api-docs", "api-docs.json",
-    "products",
-    "products/stop-list", "products/stock", "products/stock-list", "products/stock-balance",
-    "products/quantity", "products/quantities", "products/balance", "products/balances",
-    "products/remains", "products/availability", "products/leftovers",
-    "stock", "stocks", "stock/products", "stocks/products", "inventory", "inventories",
-    "inventory/products", "warehouse", "warehouses", "warehouses/products",
-  ];
-  try {
-    const connection = await readCloposConnection(pool, branch);
-    if (!connection) throw new CloposProblem("Bu filial Clopos’ga ulanmagan.");
-    const clopos = new CloposClient(pool, connection);
-    const probes = [];
-    for (let index = 0; index < paths.length; index += 4) {
-      probes.push(...await Promise.all(
-        paths.slice(index, index + 4).map((path) => clopos.inspect(path)),
-      ));
-    }
-    probes.push(await clopos.inspect("products", 2));
-    return { ok: true, results: [{ branch, ok: true, probes }] };
-  } catch (error) {
-    console.error(`Clopos read-only probe failed for branch ${branch}:`, error?.message ?? error);
-    return { ok: false, results: [{ branch, ok: false, error: "Clopos endpointlarini tekshirib bo‘lmadi." }] };
-  }
-}
-
 async function syncCloposBranch(pool, branchId, withMenu) {
   try {
     const connection = await readCloposConnection(pool, branchId);
     if (!connection) throw new CloposProblem("Bu filial Clopos’ga ulanmagan.");
-    const clopos = new CloposClient(pool, connection);
+    const clopos = withMenu || !connection.open_api_installation_id
+      ? new CloposClient(pool, connection)
+      : null;
     let menu = null;
-    let productRows = [];
     if (withMenu) {
       const categories = categoriesOf(await clopos.all("categories"));
       const skipped = new Set(categories.filter((row) => /zakaz/i.test(row.name)).map((row) => row.id));
-      productRows = await clopos.all("products");
+      const productRows = await clopos.all("products");
       const items = itemsOf(productRows, skipped);
       menu = { categories: categories.filter((row) => !skipped.has(row.id)), items };
     }
-    const stock = stockItemsOf(await clopos.all("products/stop-list"));
+    const stock = connection.open_api_installation_id
+      ? await fetchOpenApiStock(pool, connection)
+      : stockItemsOf(await clopos.all("products/stop-list"));
 
     const client = await pool.connect();
     let committed = false;
@@ -680,8 +715,11 @@ async function syncCloposBranch(pool, branchId, withMenu) {
         return { branch: branchId, ok: false, error: message, items: menu?.items.length ?? null, stock: stock.length };
       };
       if (!stock.length) {
+        const message = connection.open_api_installation_id
+          ? "Clopos Open API qoldiq ro‘yxati bo‘sh; eski qoldiq saqlandi."
+          : "Eski Clopos API qoldiq bermadi; Open API qoldiq ulanishini sozlang. Eski qoldiq saqlandi.";
         return await finishWithStockError(
-          `Clopos qoldiq ro‘yxatida mahsulot miqdorlari topilmadi; eski qoldiq saqlandi. ${stockResponseShape(clopos.lastPage, productRows)}`,
+          message,
         );
       }
       const coverage = await client.query(
@@ -694,14 +732,16 @@ async function syncCloposBranch(pool, branchId, withMenu) {
                   )
                 )::int as matched
          from clopos_stock stock
-         where stock.branch_id = $1`,
+         left join clopos_items item on item.id = stock.item_id
+         left join clopos_categories category on category.id = item.category_id
+         where stock.branch_id = $1 and coalesce(category.counted, true)`,
         [branchId, JSON.stringify(stock)],
       );
       const required = Number(coverage.rows[0]?.required) || 0;
       const matched = Number(coverage.rows[0]?.matched) || 0;
       if (required > 0 && matched < required) {
         return await finishWithStockError(
-          `Clopos qoldiq ro‘yxatidagi faol mahsulotlar menyu bilan mos kelmadi (${matched}/${required}); eski qoldiq saqlandi. ${stockResponseShape(clopos.lastPage, productRows)}`,
+          `Clopos qoldiq ma’lumotlari menyudagi mahsulotlar bilan mos kelmadi (${matched}/${required}); eski qoldiq saqlandi.`,
         );
       }
       await client.query("select store_clopos_stock($1, $2::jsonb)", [
@@ -739,12 +779,19 @@ async function syncCloposBranch(pool, branchId, withMenu) {
 async function readCloposConnection(pool, branchId) {
   const result = await pool.query(
     `select branch.branch_id, branch.brand, branch.client_id, branch.venue_id,
-            branch.integrator_id, secret.encrypted_secret, secret.iv, secret.auth_tag,
-            token.token
+            branch.integrator_id, branch.open_api_client_id, branch.open_api_installation_id,
+            secret.encrypted_secret, secret.iv, secret.auth_tag,
+            secret.open_api_encrypted_secret, secret.open_api_iv, secret.open_api_auth_tag,
+            case when token.expires_at > now() + interval '2 minutes'
+                 then token.token end as token,
+            case when token.open_api_expires_at > now() + interval '2 minutes'
+                 then token.open_api_token end as open_api_token
      from clopos_branches branch
      left join clopos_secrets secret using (branch_id)
      left join clopos_tokens token
-       on token.branch_id = branch.branch_id and token.expires_at > now() + interval '2 minutes'
+       on token.branch_id = branch.branch_id
+      and (token.expires_at > now() + interval '2 minutes'
+           or token.open_api_expires_at > now() + interval '2 minutes')
      where branch.branch_id = $1 and branch.enabled`,
     [branchId],
   );
@@ -756,13 +803,51 @@ async function readCloposConnection(pool, branchId) {
     client_id: row.client_id,
     venue_id: row.venue_id,
     integrator_id: row.integrator_id,
+    open_api_client_id: row.open_api_client_id,
+    open_api_installation_id: row.open_api_installation_id,
     client_secret: decryptSecret({
       encrypted: row.encrypted_secret,
       iv: row.iv,
       authTag: row.auth_tag,
     }, requiredEnv("CLOPOS_ENCRYPTION_KEY")),
+    open_api_client_secret: row.open_api_encrypted_secret
+      ? decryptSecret({
+          encrypted: row.open_api_encrypted_secret,
+          iv: row.open_api_iv,
+          authTag: row.open_api_auth_tag,
+        }, requiredEnv("CLOPOS_ENCRYPTION_KEY"))
+      : "",
     token: row.token,
+    open_api_token: row.open_api_token,
   };
+}
+
+async function fetchOpenApiStock(pool, connection) {
+  const client = new CloposOpenApiClient(pool, connection);
+  const rows = await client.allStock();
+  const stock = new Map();
+  for (const row of rows) {
+    const id = integer(row.productId);
+    const quantity = Number(row.quantity);
+    const reserved = Number(row.reserved ?? 0);
+    if (!id || !Number.isSafeInteger(quantity) || !Number.isSafeInteger(reserved) || reserved < 0) {
+      throw new CloposProblem("Clopos Open API qoldiq javobidagi mahsulot yoki miqdor noto‘g‘ri.");
+    }
+    stock.set(id, (stock.get(id) ?? 0) + quantity - reserved);
+  }
+
+  const countedItems = await pool.query(
+    `select stock.item_id
+     from clopos_stock stock
+     left join clopos_items item on item.id = stock.item_id
+     left join clopos_categories category on category.id = item.category_id
+     where stock.branch_id = $1 and stock.active and coalesce(category.counted, true)`,
+    [connection.branch],
+  );
+  for (const row of countedItems.rows) {
+    if (!stock.has(row.item_id)) stock.set(row.item_id, 0);
+  }
+  return [...stock].map(([id, quantity]) => ({ id, quantity: Math.max(0, quantity) }));
 }
 
 class CloposClient {
@@ -872,67 +957,6 @@ class CloposClient {
     return [...found.values()];
   }
 
-  async inspect(path, page = 1) {
-    const params = new URLSearchParams({ page: String(page), limit: "100" });
-    const url = `${this.base}${path ? `/${path}` : ""}?${params}`;
-    let rejected = "";
-    for (let attempt = 0; ; attempt += 1) {
-      const token = await this.token(rejected);
-      const { status, json, contentType } = await this.send(url, {
-        headers: {
-          accept: "application/json",
-          "x-token": token,
-          "x-brand": this.connection.brand,
-          "x-venue": String(this.connection.venue_id),
-        },
-      });
-      if (status === 401 && attempt < 3) {
-        rejected = token;
-        this.connection.token = "";
-        continue;
-      }
-      const documentedPaths = json?.paths && typeof json.paths === "object"
-        ? Object.keys(json.paths).slice(0, 100)
-        : [];
-      const rows = rowsOf(json);
-      const quantityFields = new Map();
-      const nestedFields = new Map([
-        ["meta", new Set()],
-        ["meta.availability", new Set()],
-        ["setting", new Set()],
-      ]);
-      for (const row of rows.slice(0, 100)) {
-        for (const [key, value] of Object.entries(row)) {
-          if (/(quantity|stock|balance|limit|remain|available|net_output|amount)/i.test(key)) {
-            quantityFields.set(key, value === null ? "null" : Array.isArray(value) ? "array" : typeof value);
-          }
-        }
-        for (const [key, fields] of nestedFields) {
-          const value = key === "meta.availability" ? row.meta?.availability : row[key];
-          if (value && typeof value === "object") {
-            const entries = Array.isArray(value) ? value : [value];
-            for (const entry of entries) {
-              if (entry && typeof entry === "object") {
-                for (const field of Object.keys(entry)) fields.add(field);
-              }
-            }
-          }
-        }
-      }
-      return {
-        path: page === 1 ? path || "/" : `${path}?page=${page}`,
-        status,
-        contentType,
-        success: json?.success !== false,
-        rows: rows.length,
-        shape: stockResponseShape(json),
-        quantityFields: [...quantityFields.entries()].map(([key, type]) => `${key}:${type}`),
-        nestedFields: Object.fromEntries([...nestedFields].map(([key, fields]) => [key, [...fields].slice(0, 30)])),
-        documentedPaths,
-      };
-    }
-  }
-
   async send(url, init) {
     for (let attempt = 0; attempt < 3; attempt += 1) {
       try {
@@ -963,7 +987,127 @@ class CloposClient {
   }
 }
 
+class CloposOpenApiClient extends CloposClient {
+  constructor(pool, connection) {
+    super(pool, connection);
+    this.base = (process.env.CLOPOS_OPEN_API || "https://open-api.clopos.com").replace(/\/+$/, "");
+  }
+
+  async token(rejected = "") {
+    if (this.connection.open_api_token && this.connection.open_api_token !== rejected) {
+      return this.connection.open_api_token;
+    }
+    const pending = cloposOpenApiLoginTurn.then(async () => {
+      if (this.connection.open_api_token && this.connection.open_api_token !== rejected) {
+        return this.connection.open_api_token;
+      }
+      return this.login();
+    });
+    cloposOpenApiLoginTurn = pending.catch(() => undefined);
+    return pending;
+  }
+
+  async login() {
+    const clientId = this.connection.open_api_client_id;
+    const clientSecret = this.connection.open_api_client_secret;
+    if (!clientId || !clientSecret) {
+      throw new CloposProblem("Clopos Open API uchun Developer App Client ID va Secret kerak.");
+    }
+    const basic = Buffer.from(`${clientId}:${clientSecret}`).toString("base64");
+    const { status, json } = await this.send(`${this.base}/oauth/token`, {
+      method: "POST",
+      headers: {
+        accept: "application/json",
+        authorization: `Basic ${basic}`,
+        "content-type": "application/x-www-form-urlencoded",
+      },
+      body: new URLSearchParams({ grant_type: "client_credentials" }),
+    });
+    const token = typeof json.access_token === "string" ? json.access_token : "";
+    if (!token) {
+      if (status === 401 || json.error === "invalid_client") {
+        throw new CloposProblem("Clopos Developer App Client ID yoki Secret noto‘g‘ri.");
+      }
+      throw new CloposProblem(`Clopos Open API token bermadi (${status}).`);
+    }
+    const life = Math.max(Number(json.expires_in) || 3600, 300);
+    await this.pool.query(
+      `insert into clopos_tokens (branch_id, token, expires_at, open_api_token, open_api_expires_at)
+       values ($1, '', now(), $2, now() + $3 * interval '1 second')
+       on conflict (branch_id) do update
+         set open_api_token = excluded.open_api_token,
+             open_api_expires_at = excluded.open_api_expires_at`,
+      [this.connection.branch, token, life],
+    );
+    this.connection.open_api_token = token;
+    return token;
+  }
+
+  async get(path, params) {
+    const query = new URLSearchParams(
+      Object.entries(params).map(([key, value]) => [key, String(value)]),
+    );
+    const url = `${this.base}/v1/${path}${query.size ? `?${query}` : ""}`;
+    let rejected = "";
+    for (let attempt = 0; ; attempt += 1) {
+      const token = await this.token(rejected);
+      const { status, json } = await this.send(url, {
+        headers: {
+          accept: "application/json",
+          authorization: `Bearer ${token}`,
+          "x-installation-id": this.connection.open_api_installation_id,
+          "x-venue-id": String(this.connection.venue_id),
+        },
+      });
+      if (status < 400 && json.success !== false) return json;
+      if (status === 401 && attempt < 2) {
+        rejected = token;
+        this.connection.open_api_token = "";
+        await this.pool.query(
+          "update clopos_tokens set open_api_token = null, open_api_expires_at = null where branch_id = $1",
+          [this.connection.branch],
+        );
+        continue;
+      }
+      throw new CloposProblem(openApiError(status, json));
+    }
+  }
+
+  async allStock() {
+    const rows = [];
+    let total = null;
+    for (let offset = 0; offset <= 10_000; offset += 100) {
+      const json = await this.get("inventory/stock", { limit: 100, offset });
+      const page = json.data?.items;
+      const pageTotal = Number(json.data?.total);
+      if (!Array.isArray(page) || !Number.isSafeInteger(pageTotal) || pageTotal < 0) {
+        throw new CloposProblem("Clopos Open API qoldiq javobining formati hujjatga mos emas.");
+      }
+      if (total === null) total = pageTotal;
+      rows.push(...page);
+      if (rows.length >= total) return rows;
+      if (page.length === 0 || offset === 10_000) break;
+    }
+    throw new CloposProblem("Clopos Open API qoldiq ro‘yxati to‘liq olinmadi; eski qoldiq saqlandi.");
+  }
+}
+
 class CloposProblem extends Error {}
+
+function openApiError(status, json) {
+  const error = typeof json.error === "string" ? json.error : json.error?.code;
+  if (error === "insufficient_scope" || /insufficient.scope/i.test(String(json.message ?? ""))) {
+    return "Clopos Open API ruxsati yetishmaydi. Developer Portal’da inventory.stock:read scope’ini qo‘shib, ilovani filialga qayta o‘rnating.";
+  }
+  if (error === "invalid_venue") {
+    return "Clopos Open API’da Venue ID ushbu installation uchun ruxsat etilmagan.";
+  }
+  if (error === "forbidden") {
+    return "Clopos Open API installation faol emas yoki ilovaga tegishli emas.";
+  }
+  const message = String(json.message ?? json.error_description ?? "").trim().slice(0, 180);
+  return `Clopos Open API xato qaytardi (${status})${message ? `: ${message}` : "."}`;
+}
 
 function integer(value) {
   const number = Math.round(Number(value));
@@ -994,22 +1138,6 @@ function stockItemsOf(json) {
       ? [{ id, quantity: Math.floor(quantity) }]
       : [];
   });
-}
-
-function stockResponseShape(response, productRows = []) {
-  const keys = (value) => {
-    if (Array.isArray(value)) return "array";
-    if (!value || typeof value !== "object") return String(value ?? "null");
-    return Object.keys(value).slice(0, 12).join(",") || "none";
-  };
-  const productFields = [...new Set(productRows.flatMap((row) => Object.keys(row)))].slice(0, 24);
-  const data = response?.data;
-  const rows = Array.isArray(data)
-    ? data
-    : data && typeof data === "object"
-      ? Object.values(data).find(Array.isArray) ?? []
-      : [];
-  return `API shape: response keys [${keys(response)}], data [${keys(data)}], row [${keys(rows[0])}], product fields [${productFields.join(",") || "none"}].`;
 }
 
 function categoriesOf(rows) {

@@ -44,6 +44,8 @@ export type CloposBranch = {
   client_id: string;
   venue_id: number;
   integrator_id: string;
+  open_api_client_id: string;
+  open_api_installation_id: string;
   enabled: boolean;
   stock_at: string | null;
   menu_at: string | null;

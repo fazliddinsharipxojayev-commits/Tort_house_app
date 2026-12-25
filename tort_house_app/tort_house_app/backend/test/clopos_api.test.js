@@ -45,17 +45,38 @@ test("Clopos API sync encrypts credentials, imports menu, and updates stock", as
   );
 
   let stockRows = [{ id: 34, quantity: 5 }];
+  const openApiStockRows = [
+    { id: 501, productId: 34, storageId: 1, quantity: 5, reserved: 2 },
+    { id: 502, productId: 34, storageId: 2, quantity: 3, reserved: 1 },
+  ];
   const server = createServer(async (request, response) => {
     let body = "";
     for await (const chunk of request) body += chunk;
-    const json = request.method === "POST" ? JSON.parse(body) : {};
+    const json = request.url === "/auth" ? JSON.parse(body) : {};
     if (request.url === "/auth") {
       assert.equal(json.client_secret, "secret");
       response.end(JSON.stringify({ success: true, token: "test-token", expires_in: 3600 }));
       return;
     }
+    if (request.url === "/oauth/token") {
+      assert.equal(request.headers.authorization, `Basic ${Buffer.from("open-client:open-secret").toString("base64")}`);
+      assert.equal(new URLSearchParams(body).get("grant_type"), "client_credentials");
+      response.end(JSON.stringify({ access_token: "open-test-token", expires_in: 3600 }));
+      return;
+    }
+    const url = new URL(request.url, "http://localhost");
+    if (url.pathname === "/v1/inventory/stock") {
+      assert.equal(request.headers.authorization, "Bearer open-test-token");
+      assert.equal(request.headers["x-installation-id"], "8400b1a2-1c3d-4e5f-9a8b-7c6d5e4f3a2b");
+      assert.equal(request.headers["x-venue-id"], "1");
+      response.end(JSON.stringify({
+        success: true,
+        data: { items: openApiStockRows, total: openApiStockRows.length },
+      }));
+      return;
+    }
     assert.equal(request.headers["x-token"], "test-token");
-    const route = new URL(request.url, "http://localhost").pathname;
+    const route = url.pathname;
     const payload = route === "/categories"
       ? [{ id: 12, name: "Tortlar" }]
       : route === "/products"
@@ -82,12 +103,16 @@ test("Clopos API sync encrypts credentials, imports menu, and updates stock", as
   await once(server, "listening");
 
   const previousApi = process.env.CLOPOS_API;
+  const previousOpenApi = process.env.CLOPOS_OPEN_API;
   const previousKey = process.env.CLOPOS_ENCRYPTION_KEY;
   process.env.CLOPOS_API = `http://127.0.0.1:${server.address().port}`;
+  process.env.CLOPOS_OPEN_API = `http://127.0.0.1:${server.address().port}`;
   process.env.CLOPOS_ENCRYPTION_KEY = key;
   t.after(async () => {
     if (previousApi === undefined) delete process.env.CLOPOS_API;
     else process.env.CLOPOS_API = previousApi;
+    if (previousOpenApi === undefined) delete process.env.CLOPOS_OPEN_API;
+    else process.env.CLOPOS_OPEN_API = previousOpenApi;
     if (previousKey === undefined) delete process.env.CLOPOS_ENCRYPTION_KEY;
     else process.env.CLOPOS_ENCRYPTION_KEY = previousKey;
     await new Promise((resolve, reject) => {
@@ -131,9 +156,7 @@ test("Clopos API sync encrypts credentials, imports menu, and updates stock", as
   stockRows = [];
   const emptyStockResult = await syncClopos(pool, { mode: "menu", branch: "test" });
   assert.equal(emptyStockResult.ok, false);
-  assert.match(emptyStockResult.results[0].error, /miqdorlari topilmadi/);
-  assert.match(emptyStockResult.results[0].error, /response keys \[success,data,total\]/);
-  assert.match(emptyStockResult.results[0].error, /product fields \[id,name,category_id,price,image,type,quantity\]/);
+  assert.match(emptyStockResult.results[0].error, /Open API qoldiq ulanishini sozlang/);
   let stockState = await pool.query(
     `select stock.quantity, branch.stock_at, branch.last_error
      from clopos_stock stock
@@ -146,7 +169,7 @@ test("Clopos API sync encrypts credentials, imports menu, and updates stock", as
   stockRows = [{ id: 999, quantity: 2 }];
   const mismatchedStockResult = await syncClopos(pool, { mode: "stock", branch: "test" });
   assert.equal(mismatchedStockResult.ok, false);
-  assert.match(mismatchedStockResult.results[0].error, /menyu bilan mos kelmadi/);
+  assert.match(mismatchedStockResult.results[0].error, /menyudagi mahsulotlar bilan mos kelmadi/);
   stockState = await pool.query(
     `select stock.quantity, branch.stock_at, branch.last_error
      from clopos_stock stock
@@ -156,15 +179,40 @@ test("Clopos API sync encrypts credentials, imports menu, and updates stock", as
   assert.equal(stockState.rows[0].quantity, 5);
   assert.equal(stockState.rows[0].stock_at.getTime(), firstStockAt.getTime());
 
-  const probe = await syncClopos(pool, { mode: "probe", branch: "test" });
-  assert.equal(probe.ok, true);
-  assert.ok(probe.results[0].probes.length >= 20);
-  const stopList = probe.results[0].probes.find((row) => row.path === "products/stop-list");
-  assert.equal(stopList.status, 200);
-  assert.equal(stopList.rows, 1);
-  const productsProbe = probe.results[0].probes.find((row) => row.path === "products");
-  assert.equal(productsProbe.rows, 1);
-  assert.deepEqual(productsProbe.quantityFields, ["quantity:number"]);
-  assert.ok(probe.results[0].probes.some((row) => row.path === "products?page=2"));
-  assert.ok(probe.results[0].probes.every((row) => !Object.hasOwn(row, "data")));
+  await pool.query(
+    "insert into clopos_categories (id, name, counted) values (13, 'Boshqa', true)",
+  );
+  await pool.query(
+    `insert into clopos_items (id, name, category_id, price)
+     values (35, 'Nol qolgan mahsulot', 13, 1000)`,
+  );
+  await pool.query(
+    `insert into clopos_stock (branch_id, item_id, price, active)
+     values ('test', 35, 1000, true)`,
+  );
+  const openApiEncrypted = encryptSecret("open-secret", key);
+  await pool.query(
+    `update clopos_branches
+     set open_api_client_id = 'open-client',
+         open_api_installation_id = '8400b1a2-1c3d-4e5f-9a8b-7c6d5e4f3a2b'
+     where branch_id = 'test'`,
+  );
+  await pool.query(
+    `update clopos_secrets
+     set open_api_encrypted_secret = $1, open_api_iv = $2, open_api_auth_tag = $3
+     where branch_id = 'test'`,
+    [openApiEncrypted.encrypted, openApiEncrypted.iv, openApiEncrypted.authTag],
+  );
+
+  const openApiResult = await syncClopos(pool, { mode: "stock", branch: "test" });
+  assert.equal(openApiResult.ok, true);
+  assert.equal(openApiResult.results[0].stock, 2);
+  const importedStock = await pool.query(
+    `select item_id, quantity from clopos_stock
+     where branch_id = 'test' order by item_id`,
+  );
+  assert.deepEqual(importedStock.rows, [
+    { item_id: 34, quantity: 5 },
+    { item_id: 35, quantity: 0 },
+  ]);
 });
