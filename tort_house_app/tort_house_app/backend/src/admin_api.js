@@ -576,9 +576,10 @@ async function runAdminRpc(pool, name, args, admin) {
 }
 
 export async function syncClopos(pool, body) {
-  if (body.mode !== undefined && !["stock", "menu"].includes(body.mode)) {
+  if (body.mode !== undefined && !["stock", "menu", "probe"].includes(body.mode)) {
     throw Object.assign(new Error("Invalid Clopos sync mode."), { code: "22023" });
   }
+  if (body.mode === "probe") return probeClopos(pool, body);
   const withMenu = body.mode === "menu";
   const branchResult = body.branch
     ? await pool.query(
@@ -599,6 +600,44 @@ export async function syncClopos(pool, body) {
     results.push(...await Promise.all(branches.map((branch) => syncCloposBranch(pool, branch, false))));
   }
   return { ok: results.every((row) => row.ok), results };
+}
+
+async function probeClopos(pool, body) {
+  const branch = String(body.branch ?? "");
+  if (!branch) {
+    return { ok: false, error: "Sinov uchun bitta filialni tanlang.", results: [] };
+  }
+  const branchResult = await pool.query(
+    "select branch_id from clopos_branches where branch_id = $1 and enabled",
+    [branch],
+  );
+  if (!branchResult.rowCount) {
+    return { ok: false, error: "Filial topilmadi yoki Clopos ulanmagan.", results: [] };
+  }
+
+  const paths = [
+    "", "docs", "swagger", "swagger.json", "openapi.json", "api-docs", "api-docs.json",
+    "products/stop-list", "products/stock", "products/stock-list", "products/stock-balance",
+    "products/quantity", "products/quantities", "products/balance", "products/balances",
+    "products/remains", "products/availability", "products/leftovers",
+    "stock", "stocks", "stock/products", "stocks/products", "inventory", "inventories",
+    "inventory/products", "warehouse", "warehouses", "warehouses/products",
+  ];
+  try {
+    const connection = await readCloposConnection(pool, branch);
+    if (!connection) throw new CloposProblem("Bu filial Clopos’ga ulanmagan.");
+    const clopos = new CloposClient(pool, connection);
+    const probes = [];
+    for (let index = 0; index < paths.length; index += 4) {
+      probes.push(...await Promise.all(
+        paths.slice(index, index + 4).map((path) => clopos.inspect(path)),
+      ));
+    }
+    return { ok: true, results: [{ branch, ok: true, probes }] };
+  } catch (error) {
+    console.error(`Clopos read-only probe failed for branch ${branch}:`, error?.message ?? error);
+    return { ok: false, results: [{ branch, ok: false, error: "Clopos endpointlarini tekshirib bo‘lmadi." }] };
+  }
 }
 
 async function syncCloposBranch(pool, branchId, withMenu) {
@@ -831,6 +870,40 @@ class CloposClient {
     return [...found.values()];
   }
 
+  async inspect(path) {
+    const params = new URLSearchParams({ page: "1", limit: "100" });
+    const url = `${this.base}${path ? `/${path}` : ""}?${params}`;
+    let rejected = "";
+    for (let attempt = 0; ; attempt += 1) {
+      const token = await this.token(rejected);
+      const { status, json, contentType } = await this.send(url, {
+        headers: {
+          accept: "application/json",
+          "x-token": token,
+          "x-brand": this.connection.brand,
+          "x-venue": String(this.connection.venue_id),
+        },
+      });
+      if (status === 401 && attempt < 3) {
+        rejected = token;
+        this.connection.token = "";
+        continue;
+      }
+      const documentedPaths = json?.paths && typeof json.paths === "object"
+        ? Object.keys(json.paths).slice(0, 100)
+        : [];
+      return {
+        path: path || "/",
+        status,
+        contentType,
+        success: json?.success !== false,
+        rows: rowsOf(json).length,
+        shape: stockResponseShape(json),
+        documentedPaths,
+      };
+    }
+  }
+
   async send(url, init) {
     for (let attempt = 0; attempt < 3; attempt += 1) {
       try {
@@ -843,7 +916,11 @@ class CloposClient {
           json = {};
         }
         if (response.status !== 429 && response.status < 500) {
-          return { status: response.status, json };
+          return {
+            status: response.status,
+            json,
+            contentType: response.headers.get("content-type") ?? "",
+          };
         }
         if (attempt === 2) throw new CloposProblem("Clopos vaqtincha javob bermayapti.");
       } catch (error) {

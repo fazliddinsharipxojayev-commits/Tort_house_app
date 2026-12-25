@@ -154,4 +154,12 @@ test("Clopos API sync encrypts credentials, imports menu, and updates stock", as
   );
   assert.equal(stockState.rows[0].quantity, 5);
   assert.equal(stockState.rows[0].stock_at.getTime(), firstStockAt.getTime());
+
+  const probe = await syncClopos(pool, { mode: "probe", branch: "test" });
+  assert.equal(probe.ok, true);
+  assert.ok(probe.results[0].probes.length >= 20);
+  const stopList = probe.results[0].probes.find((row) => row.path === "products/stop-list");
+  assert.equal(stopList.status, 200);
+  assert.equal(stopList.rows, 1);
+  assert.ok(probe.results[0].probes.every((row) => !Object.hasOwn(row, "data")));
 });
