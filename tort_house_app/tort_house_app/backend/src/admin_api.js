@@ -876,12 +876,12 @@ async function fetchOpenApiStock(pool, connection) {
     if (row.deletedAt != null) continue;
     const rawId = row.productId ?? row.product_id ?? row.product?.id ?? row.item_id ?? row.id ?? row.sku;
     if (rawId === null || rawId === undefined || (typeof rawId === "string" && !rawId.trim())) continue;
-    const id = integer(rawId);
+    const id = stockProductId(rawId);
     const quantity = safeStockInteger(row.quantity);
     const reserved = row.reserved === null || row.reserved === undefined
       ? 0
       : safeStockInteger(row.reserved);
-    if (!id || quantity === null || reserved === null || reserved < 0) {
+    if (id === null || quantity === null || reserved === null || reserved < 0) {
       logOpenApiStockShape(rows);
       throw new CloposProblem("Clopos Open API qoldiq javobidagi mahsulot yoki miqdor noto‘g‘ri.");
     }
@@ -1164,6 +1164,19 @@ function openApiError(status, json) {
 function integer(value) {
   const number = Math.round(Number(value));
   return Number.isSafeInteger(number) && number > 0 && number < 2_000_000_000 ? number : 0;
+}
+
+function stockProductId(value) {
+  if (
+    (typeof value !== "number" && typeof value !== "string")
+    || (typeof value === "string" && !value.trim())
+  ) {
+    return null;
+  }
+  const number = Number(value);
+  return Number.isSafeInteger(number) && number > 0 && number < 2_000_000_000
+    ? number
+    : null;
 }
 
 function safeStockInteger(value) {
