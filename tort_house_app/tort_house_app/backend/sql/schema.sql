@@ -281,7 +281,8 @@ as $$
       select jsonb_agg(jsonb_build_object(
         'id', c.id, 'name', c.name, 'image_key', c.image_key, 'lead_days', c.lead_days
       ) order by c.sort_order, c.name)
-      from categories c where c.active
+      from categories c
+      where c.active and c.id not like 'clopos-category-%'
     ), '[]'::jsonb),
     'products', coalesce((
       select jsonb_agg(jsonb_build_object(
@@ -297,7 +298,8 @@ as $$
         ), '[]'::jsonb)
       ) order by p.sort_order, p.name)
       from products p
-      join categories c on c.id = p.category_id and c.active
+      join categories c
+        on c.id = p.category_id and c.active and c.id not like 'clopos-category-%'
       where p.active
     ), '[]'::jsonb),
     'banners', coalesce((

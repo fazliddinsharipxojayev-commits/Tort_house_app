@@ -5,6 +5,27 @@ import { PGlite } from "@electric-sql/pglite";
 
 const schema = await readFile(new URL("../sql/schema.sql", import.meta.url), "utf8");
 
+test("customer catalog hides legacy generated categories and their products", async (t) => {
+  const database = new PGlite();
+  await database.exec(schema);
+  t.after(() => database.close());
+
+  await database.query(
+    `insert into categories (id, name, image_key, active)
+     values ('clopos-category-93', 'Generated category', '', true),
+            ('my-category', 'My category', 'category-image', true)`,
+  );
+  await database.query(
+    `insert into products (id, category_id, name, price, active)
+     values ('clopos-930', 'clopos-category-93', 'Generated product', 1000, true),
+            ('manual-product', 'my-category', 'My product', 2000, true)`,
+  );
+
+  const catalog = (await database.query("select get_catalog() as catalog")).rows[0].catalog;
+  assert.deepEqual(catalog.categories.map((category) => category.id), ["my-category"]);
+  assert.deepEqual(catalog.products.map((product) => product.id), ["manual-product"]);
+});
+
 test("Clopos sync only maps to admin-created categories and imports matching products", async (t) => {
   const database = new PGlite();
   await database.exec(schema);
