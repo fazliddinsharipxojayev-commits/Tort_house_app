@@ -869,10 +869,19 @@ async function fetchOpenApiStock(pool, connection) {
   const rows = await client.allStock();
   const stock = new Map();
   for (const row of rows) {
-    const id = integer(row.productId);
-    const quantity = Number(row.quantity);
-    const reserved = Number(row.reserved ?? 0);
-    if (!id || !Number.isSafeInteger(quantity) || !Number.isSafeInteger(reserved) || reserved < 0) {
+    if (!row || typeof row !== "object" || Array.isArray(row)) {
+      logOpenApiStockShape(rows);
+      throw new CloposProblem("Clopos Open API qoldiq javobidagi mahsulot yoki miqdor noto‘g‘ri.");
+    }
+    const rawId = row.product_id ?? row.product?.id ?? row.item_id ?? row.productId ?? row.id ?? row.sku;
+    if (rawId === null || rawId === undefined || (typeof rawId === "string" && !rawId.trim())) continue;
+    const id = integer(rawId);
+    const quantity = safeStockInteger(row.quantity);
+    const reserved = row.reserved === null || row.reserved === undefined
+      ? 0
+      : safeStockInteger(row.reserved);
+    if (!id || quantity === null || reserved === null || reserved < 0) {
+      logOpenApiStockShape(rows);
       throw new CloposProblem("Clopos Open API qoldiq javobidagi mahsulot yoki miqdor noto‘g‘ri.");
     }
     stock.set(id, (stock.get(id) ?? 0) + quantity - reserved);
@@ -1120,15 +1129,15 @@ class CloposOpenApiClient extends CloposClient {
     let total = null;
     for (let offset = 0; offset <= 10_000; offset += 100) {
       const json = await this.get("inventory/stock", { limit: 100, offset });
-      const page = json.data?.items;
-      const pageTotal = Number(json.data?.total);
-      if (!Array.isArray(page) || !Number.isSafeInteger(pageTotal) || pageTotal < 0) {
+      const page = openApiStockPage(json);
+      if (!page) {
+        logOpenApiStockShape(json);
         throw new CloposProblem("Clopos Open API qoldiq javobining formati hujjatga mos emas.");
       }
-      if (total === null) total = pageTotal;
-      rows.push(...page);
+      if (total === null) total = page.total;
+      rows.push(...page.items);
       if (rows.length >= total) return rows;
-      if (page.length === 0 || offset === 10_000) break;
+      if (page.items.length === 0 || offset === 10_000) break;
     }
     throw new CloposProblem("Clopos Open API qoldiq ro‘yxati to‘liq olinmadi; eski qoldiq saqlandi.");
   }
@@ -1154,6 +1163,51 @@ function openApiError(status, json) {
 function integer(value) {
   const number = Math.round(Number(value));
   return Number.isSafeInteger(number) && number > 0 && number < 2_000_000_000 ? number : 0;
+}
+
+function safeStockInteger(value) {
+  if (
+    (typeof value !== "number" && typeof value !== "string")
+    || (typeof value === "string" && !value.trim())
+  ) {
+    return null;
+  }
+  const number = Number(value);
+  return Number.isSafeInteger(number) ? number : null;
+}
+
+function openApiStockPage(json) {
+  if (!json || typeof json !== "object") return null;
+  const data = Array.isArray(json) ? null : json.data;
+  const items = Array.isArray(json)
+    ? json
+    : Array.isArray(json.items)
+      ? json.items
+      : Array.isArray(data)
+        ? data
+        : Array.isArray(data?.items)
+          ? data.items
+          : Array.isArray(data?.data)
+            ? data.data
+            : null;
+  if (!items) return null;
+  const rawTotal = data && !Array.isArray(data) ? data.total ?? json.total : json.total;
+  const total = rawTotal === undefined || rawTotal === null ? items.length : Number(rawTotal);
+  if (!Number.isSafeInteger(total) || total < 0) return null;
+  return { items, total };
+}
+
+function logOpenApiStockShape(value) {
+  console.warn(
+    "Clopos Open API stock response parsing failed; response shape:",
+    JSON.stringify(openApiStockShape(value)),
+  );
+}
+
+function openApiStockShape(value) {
+  if (Array.isArray(value)) return value.slice(0, 2).map(openApiStockShape);
+  if (!value || typeof value !== "object") return typeof value;
+  return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, openApiStockShape(item)]));
 }
 
 function rowsOf(json) {

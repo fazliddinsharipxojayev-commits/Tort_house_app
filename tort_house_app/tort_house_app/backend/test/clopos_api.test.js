@@ -49,6 +49,10 @@ test("Clopos API sync encrypts credentials, imports menu, and updates stock", as
     { id: 501, productId: 34, storageId: 1, quantity: 5, reserved: 2 },
     { id: 502, productId: 34, storageId: 2, quantity: 3, reserved: 1 },
   ];
+  let openApiStockResponse = {
+    success: true,
+    data: { items: openApiStockRows, total: openApiStockRows.length },
+  };
   const server = createServer(async (request, response) => {
     let body = "";
     for await (const chunk of request) body += chunk;
@@ -69,10 +73,7 @@ test("Clopos API sync encrypts credentials, imports menu, and updates stock", as
       assert.equal(request.headers.authorization, "Bearer open-test-token");
       assert.equal(request.headers["x-installation-id"], "8400b1a2-1c3d-4e5f-9a8b-7c6d5e4f3a2b");
       assert.equal(request.headers["x-venue-id"], "1");
-      response.end(JSON.stringify({
-        success: true,
-        data: { items: openApiStockRows, total: openApiStockRows.length },
-      }));
+      response.end(JSON.stringify(openApiStockResponse));
       return;
     }
     assert.equal(request.headers["x-token"], "test-token");
@@ -215,4 +216,72 @@ test("Clopos API sync encrypts credentials, imports menu, and updates stock", as
     { item_id: 34, quantity: 5 },
     { item_id: 35, quantity: 0 },
   ]);
+
+  const stockResponseCases = [
+    {
+      response: {
+        items: [
+          { item_id: 34, quantity: "12.000", reserved: null },
+          { product: { id: 35 }, quantity: "-1" },
+          { name: "Raw ingredient", quantity: 900 },
+        ],
+      },
+      expected: [
+        { item_id: 34, quantity: 12 },
+        { item_id: 35, quantity: 0 },
+      ],
+    },
+    {
+      response: [
+        { id: 34, quantity: "4", reserved: 0 },
+        { sku: "35", quantity: "3", reserved: "1" },
+      ],
+      expected: [
+        { item_id: 34, quantity: 4 },
+        { item_id: 35, quantity: 2 },
+      ],
+    },
+    {
+      response: {
+        data: [
+          { product_id: 34, quantity: "6", reserved: "2" },
+          { productId: 35, quantity: "5", reserved: "1" },
+        ],
+        total: 2,
+      },
+      expected: [
+        { item_id: 34, quantity: 4 },
+        { item_id: 35, quantity: 4 },
+      ],
+    },
+  ];
+  for (const { response: stockResponse, expected } of stockResponseCases) {
+    openApiStockResponse = stockResponse;
+    const parsedStockResult = await syncClopos(pool, { mode: "stock", branch: "test" });
+    assert.equal(parsedStockResult.ok, true);
+    const parsedStock = await pool.query(
+      `select item_id, quantity from clopos_stock
+       where branch_id = 'test' order by item_id`,
+    );
+    assert.deepEqual(parsedStock.rows, expected);
+  }
+
+  const parseWarnings = [];
+  const originalWarn = console.warn;
+  try {
+    console.warn = (...args) => parseWarnings.push(args.join(" "));
+    openApiStockResponse = {
+      access_token: "sensitive-access-token",
+      data: {
+        items: [{ product_id: "invalid-id", quantity: "invalid", client_secret: "sensitive-secret" }],
+        total: 1,
+      },
+    };
+    const invalidStockResult = await syncClopos(pool, { mode: "stock", branch: "test" });
+    assert.equal(invalidStockResult.ok, false);
+  } finally {
+    console.warn = originalWarn;
+  }
+  assert.ok(parseWarnings.some((message) => message.includes("product_id")));
+  assert.doesNotMatch(parseWarnings.join(" "), /sensitive-access-token|sensitive-secret/);
 });
