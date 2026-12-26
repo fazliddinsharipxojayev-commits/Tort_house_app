@@ -65,27 +65,22 @@ class _ProductScreenState extends ConsumerState<ProductScreen> {
     final category = categories
         .where((item) => item.id == product.categoryId)
         .firstOrNull;
-    final available = product.availableIn(branch?.id);
+    final available =
+        product.availableIn(branch?.id) &&
+        (product.stock == null || product.stock! > 0);
     final settings = ref.watch(settingsProvider);
     final products = ref.watch(productsProvider);
-    final rule = settings.productRecommendations
-        .where((item) => item.primaryCategoryIds.contains(product.categoryId))
-        .firstOrNull;
-    final related = rule == null
-        ? pairings(
-            products,
-            categories,
-            withCategories: {product.categoryId},
-            except: {product.id},
-            drinksFirst: category != null && !isBeverageCategory(category),
-            requireImages: true,
-          )
-        : recommendFromCategories(
-            products,
-            rule.recommendedCategoryIds,
-            except: {product.id},
-            requireImages: true,
-          );
+    final recommendedCategoryIds = settings.productRecommendations
+        .where((rule) => rule.primaryCategoryIds.contains(product.categoryId))
+        .expand((rule) => rule.recommendedCategoryIds)
+        .toSet()
+        .toList();
+    final related = recommendFromCategories(
+      products,
+      recommendedCategoryIds,
+      except: {product.id},
+      requireImages: true,
+    );
 
     return AnimatedSlide(
       offset: Offset(0, _dragOffset / MediaQuery.sizeOf(context).height),
@@ -154,7 +149,7 @@ class _ProductScreenState extends ConsumerState<ProductScreen> {
                       children: [
                         Expanded(
                           child: Text(
-                            'Sotuvda hozircha mavjud emas',
+                            'Hozircha mavjud emas',
                             style: AppTypography.bodyStrong,
                           ),
                         ),
@@ -267,6 +262,7 @@ class _InCartRow extends ConsumerWidget {
     children: [
       QtyControl(
         quantity: quantity,
+        canIncrease: product.stock == null || quantity < product.stock!,
         onDecrease: () => changeProductQuantity(context, ref, product.id, -1),
         onIncrease: () => changeProductQuantity(context, ref, product.id, 1),
       ),
@@ -338,13 +334,6 @@ class _Details extends StatelessWidget {
             style: AppTypography.body.copyWith(fontSize: 15.5, height: 1.5),
           ),
         ],
-        if (product.branchStock.isNotEmpty) ...[
-          const SizedBox(height: 18),
-          _BranchStock(
-            product: product,
-            preorder: (category?.leadDays ?? 0) > 0,
-          ),
-        ],
         if (product.ingredients.trim().isNotEmpty) ...[
           const SizedBox(height: 16),
           _Fact(label: 'Tarkibi', value: _sentence(product.ingredients)),
@@ -356,52 +345,6 @@ class _Details extends StatelessWidget {
       ],
     ),
   );
-}
-
-/// Har bir filialdagi qoldiq: yo‘q bo‘lsa, mijoz qaysi filialda borligini ko‘radi.
-class _BranchStock extends ConsumerWidget {
-  const _BranchStock({required this.product, required this.preorder});
-
-  final Product product;
-  final bool preorder;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final selected = ref.watch(branchProvider.select((branch) => branch?.id));
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        const Text('Filiallarda hozir', style: AppTypography.caption),
-        for (final branch in ref.watch(branchesProvider))
-          _row(branch, branch.id == selected),
-      ],
-    );
-  }
-
-  Widget _row(Branch branch, bool selected) {
-    final stock = product.branchStock[branch.id] ?? 0;
-    final available = product.availableIn(branch.id);
-    final text = switch ((available, stock > 0)) {
-      (false, _) => 'yo‘q',
-      (true, true) => '$stock ta bor',
-      (true, false) => preorder ? 'buyurtmaga' : 'bor',
-    };
-    final style = selected ? AppTypography.bodyStrong : AppTypography.body;
-    return Padding(
-      padding: const EdgeInsets.only(top: 6),
-      child: Row(
-        children: [
-          Expanded(child: Text(branch.name, style: style)),
-          Text(
-            text,
-            style: style.copyWith(
-              color: available ? AppColors.burgundy : AppColors.muted,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
 }
 
 class _Fact extends StatelessWidget {

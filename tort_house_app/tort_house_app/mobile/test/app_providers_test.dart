@@ -64,6 +64,43 @@ void main() {
     },
   );
 
+  test('cart quantity cannot exceed the selected branch stock', () async {
+    const catalog = Catalog(
+      branches: [Branch(id: 'north', name: 'North')],
+      categories: [Category(id: 'cakes', name: 'Cakes', imageKey: '')],
+      products: [
+        Product(
+          id: 'limited',
+          categoryId: 'cakes',
+          name: 'Limited cake',
+          price: 20000,
+          imageKey: '',
+          description: '',
+          branchPrices: {'north': null},
+          branchStock: {'north': 5},
+        ),
+      ],
+      banners: [],
+      promos: [],
+    );
+    final store = MemoryStore()
+      ..write('branch', 'north')
+      ..writeJson('cart', {'limited': 4});
+    final container = ProviderContainer(
+      overrides: [
+        repositoryProvider.overrideWithValue(_CatalogRepository(catalog)),
+        localStoreProvider.overrideWithValue(store),
+      ],
+    );
+    addTearDown(container.dispose);
+
+    await container.read(catalogProvider.notifier).refresh();
+    container.read(cartProvider.notifier).add('limited');
+    container.read(cartProvider.notifier).add('limited');
+
+    expect(container.read(cartProvider)['limited'], 5);
+  });
+
   test('catalog refreshes when the backend announces a saved change', () async {
     final repository = _EventCatalogRepository();
     final container = ProviderContainer(

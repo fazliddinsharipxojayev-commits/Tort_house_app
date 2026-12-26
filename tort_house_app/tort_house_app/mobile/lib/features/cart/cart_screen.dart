@@ -197,6 +197,8 @@ class _CartLineTile extends ConsumerWidget {
             QtyControl(
               quantity: line.quantity,
               small: true,
+              canIncrease:
+                  product.stock == null || line.quantity < product.stock!,
               onDecrease: () => cart.remove(product.id),
               onIncrease: () => cart.add(product.id),
             )

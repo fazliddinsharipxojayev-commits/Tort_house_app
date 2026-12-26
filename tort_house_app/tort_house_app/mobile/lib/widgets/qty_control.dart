@@ -10,12 +10,14 @@ class QtyControl extends StatelessWidget {
     required this.onIncrease,
     super.key,
     this.small = false,
+    this.canIncrease = true,
   });
 
   final int quantity;
   final VoidCallback onDecrease;
   final VoidCallback onIncrease;
   final bool small;
+  final bool canIncrease;
 
   @override
   Widget build(BuildContext context) {
@@ -34,6 +36,7 @@ class QtyControl extends StatelessWidget {
             semantics: 'Kamaytirish',
             size: size,
             onPressed: onDecrease,
+            enabled: true,
           ),
           Padding(
             padding: EdgeInsets.symmetric(horizontal: small ? 8 : 12),
@@ -51,6 +54,7 @@ class QtyControl extends StatelessWidget {
             semantics: 'Ko‘paytirish',
             size: size,
             onPressed: onIncrease,
+            enabled: canIncrease,
           ),
         ],
       ),
@@ -64,12 +68,14 @@ class _QtyButton extends StatelessWidget {
     required this.semantics,
     required this.size,
     required this.onPressed,
+    required this.enabled,
   });
 
   final String label;
   final String semantics;
   final double size;
   final VoidCallback onPressed;
+  final bool enabled;
 
   @override
   Widget build(BuildContext context) => SizedBox(
@@ -80,13 +86,13 @@ class _QtyButton extends StatelessWidget {
       shape: const CircleBorder(),
       child: InkWell(
         customBorder: const CircleBorder(),
-        onTap: onPressed,
+        onTap: enabled ? onPressed : null,
         child: Center(
           child: Text(
             label,
             semanticsLabel: semantics,
             style: TextStyle(
-              color: AppColors.burgundy,
+              color: enabled ? AppColors.burgundy : AppColors.muted,
               fontSize: label == '+' ? 20 : 22,
               fontWeight: FontWeight.w700,
               height: 1,

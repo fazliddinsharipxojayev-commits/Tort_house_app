@@ -68,12 +68,17 @@ class FakeLocation implements LocationService {
 
 /// Yuborilgan buyurtmalarni eslab qoladi va kerakli xatoni qaytaradi.
 class FakeRepository extends MockRepository {
-  FakeRepository([this.settings = const ShopSettings(), this.zones = const {}]);
+  FakeRepository([
+    this.settings = const ShopSettings(),
+    this.zones = const {},
+    this.products,
+  ]);
 
   final ShopSettings settings;
 
   /// Filial → yetkazish joylari.
   final Map<String, List<DeliveryZone>> zones;
+  final List<Product>? products;
 
   @override
   Catalog get initialCatalog => Catalog(
@@ -88,7 +93,7 @@ class FakeRepository extends MockRepository {
         }),
     ],
     categories: MockRepository.categories,
-    products: MockRepository.products,
+    products: products ?? MockRepository.products,
     banners: MockRepository.banners,
     promos: MockRepository.promos,
     settings: settings,
@@ -128,6 +133,7 @@ Future<AppUnderTest> pumpApp(
   FakeLocation? location,
   ShopSettings settings = const ShopSettings(),
   Map<String, List<DeliveryZone>> zones = const {},
+  List<Product>? products,
   // Birinchi ochilishdagi filial ekranini sinash uchun `null`.
   String? branch = 'chortoq',
   void Function(ProviderContainer container)? before,
@@ -138,7 +144,7 @@ Future<AppUnderTest> pumpApp(
   addTearDown(tester.view.reset);
   addTearDown(tester.platformDispatcher.clearAllTestValues);
 
-  final repository = FakeRepository(settings, zones);
+  final repository = FakeRepository(settings, zones, products);
   final place = location ?? FakeLocation();
   final container = ProviderContainer(
     overrides: [

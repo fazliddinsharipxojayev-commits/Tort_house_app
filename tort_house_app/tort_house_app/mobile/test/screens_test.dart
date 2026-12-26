@@ -2,8 +2,10 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:tort_house/data/local_store.dart';
 import 'package:tort_house/data/models/bakery_models.dart';
+import 'package:tort_house/data/repositories/mock_repository.dart';
 import 'package:tort_house/state/app_providers.dart';
 import 'package:tort_house/widgets/bottom_sheet_host.dart';
+import 'package:tort_house/widgets/product_card.dart';
 
 import 'helpers.dart';
 
@@ -209,9 +211,110 @@ void main() {
       app.router.go('/categories/sh');
       await settle(tester);
       expect(find.text('Cheesecake "Nyu-York"'), findsOneWidget);
-      expect(find.text('Bu mahsulot hozircha mavjud emas'), findsWidgets);
+      expect(find.text('Hozircha mavjud emas'), findsWidgets);
     },
   );
+
+  testWidgets(
+    'tort buyurtmasi filial qoldig‘idan qat’i nazar mahsulot ko‘rsatadi',
+    (tester) async {
+      await pumpApp(
+        tester,
+        path: '/custom-cake',
+        branch: 'yangiqorgon',
+        settings: const ShopSettings(cakeOrderCategoryIds: ['sh']),
+      );
+
+      expect(find.text('Cheesecake "Nyu-York"'), findsOneWidget);
+    },
+  );
+
+  testWidgets('mos asosiy kategoriya bo‘lmasa tavsiya bo‘limi ko‘rinmaydi', (
+    tester,
+  ) async {
+    await pumpApp(tester, path: '/products/p1');
+
+    expect(find.text('Birga tanovvul qiling'), findsNothing);
+  });
+
+  testWidgets('tavsiya faqat admin tanlagan kategoriyalardan olinadi', (
+    tester,
+  ) async {
+    await pumpApp(
+      tester,
+      path: '/products/p1',
+      settings: const ShopSettings(
+        productRecommendations: [
+          ProductRecommendationRule(
+            primaryCategoryIds: ['tort'],
+            recommendedCategoryIds: ['sh'],
+          ),
+        ],
+      ),
+    );
+
+    expect(find.text('Birga tanovvul qiling'), findsOneWidget);
+    expect(find.text('Cheesecake "Nyu-York"'), findsOneWidget);
+    expect(find.text('Qahva'), findsNothing);
+  });
+
+  testWidgets('mahsulot sahifasida filiallardagi qoldiq ro‘yxati yo‘q', (
+    tester,
+  ) async {
+    final products = [
+      for (final product in MockRepository.products)
+        if (product.id != 'p1') product,
+      const Product(
+        id: 'p1',
+        categoryId: 'tort',
+        name: 'Yurakli tort "Mehr"',
+        price: 189000,
+        imageKey: 'product_heart_cake',
+        description: '',
+        branchPrices: {'chortoq': null},
+        branchStock: {'chortoq': 5, 'uychi': 2},
+      ),
+    ];
+    await pumpApp(tester, path: '/products/p1', products: products);
+
+    expect(find.text('Filiallarda hozir'), findsNothing);
+  });
+
+  testWidgets('mahsulot kartasida filial qoldig‘idan ortiq qo‘shib bo‘lmaydi', (
+    tester,
+  ) async {
+    const product = Product(
+      id: 'p1',
+      categoryId: 'tort',
+      name: 'Yurakli tort "Mehr"',
+      price: 189000,
+      imageKey: 'product_heart_cake',
+      description: '',
+      branchPrices: {'chortoq': null},
+      branchStock: {'chortoq': 5},
+    );
+    final store = MemoryStore()
+      ..write('branch', 'chortoq')
+      ..writeJson('cart', {'p1': 4});
+    final app = await pumpApp(
+      tester,
+      path: '/categories/tort',
+      products: [product],
+      store: store,
+    );
+    final addButton = find.descendant(
+      of: find.byType(ProductCard),
+      matching: find.bySemanticsLabel('Savatga qo‘shish'),
+    );
+
+    await tester.tap(addButton);
+    await settle(tester);
+    expect(app.container.read(cartProvider)['p1'], 5);
+
+    await tester.tap(addButton);
+    await settle(tester);
+    expect(app.container.read(cartProvider)['p1'], 5);
+  });
 
   testWidgets('buyurtmani bekor qilish', (tester) async {
     final app = await pumpApp(tester, size: const Size(390, 1600));

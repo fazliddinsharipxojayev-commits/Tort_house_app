@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
+import 'package:tort_house/data/models/bakery_models.dart';
 import 'package:tort_house/data/repositories/mock_repository.dart';
 import 'package:tort_house/features/product/product_screen.dart';
 import 'package:tort_house/state/app_providers.dart';
@@ -15,7 +16,20 @@ void main() {
     tester.view.physicalSize = const Size(390, 844);
     addTearDown(tester.view.resetPhysicalSize);
 
-    final container = ProviderContainer();
+    final container = ProviderContainer(
+      overrides: [
+        settingsProvider.overrideWithValue(
+          const ShopSettings(
+            productRecommendations: [
+              ProductRecommendationRule(
+                primaryCategoryIds: ['tort'],
+                recommendedCategoryIds: ['sh'],
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
     addTearDown(container.dispose);
     container
         .read(branchProvider.notifier)

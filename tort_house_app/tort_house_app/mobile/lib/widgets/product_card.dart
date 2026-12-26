@@ -23,7 +23,8 @@ class ProductCard extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final branch = ref.watch(branchProvider);
     final availabilityUnconfirmed =
-        branch != null && !product.availableIn(branch.id);
+        branch != null &&
+        (!product.availableIn(branch.id) || product.stock == 0);
     final quantity = ref.watch(
       cartProvider.select((cart) => cart[product.id] ?? 0),
     );
@@ -78,6 +79,9 @@ class ProductCard extends ConsumerWidget {
                           ? const _AvailabilityBadge()
                           : CardStepper(
                               quantity: quantity,
+                              canIncrease:
+                                  product.stock == null ||
+                                  quantity < product.stock!,
                               onAdd: () => addProductToCart(
                                 context,
                                 ref,
@@ -156,7 +160,7 @@ class _AvailabilityBadge extends StatelessWidget {
       borderRadius: BorderRadius.circular(99),
     ),
     child: Text(
-      'Bu mahsulot hozircha mavjud emas',
+      'Hozircha mavjud emas',
       maxLines: 1,
       overflow: TextOverflow.ellipsis,
       style: AppTypography.label.copyWith(
@@ -279,6 +283,7 @@ class CardStepper extends StatelessWidget {
     required this.onDecrease,
     super.key,
     this.size = 40,
+    this.canIncrease = true,
   });
 
   final int quantity;
@@ -286,6 +291,7 @@ class CardStepper extends StatelessWidget {
   final VoidCallback onIncrease;
   final VoidCallback onDecrease;
   final double size;
+  final bool canIncrease;
 
   @override
   Widget build(BuildContext context) {
@@ -311,6 +317,7 @@ class CardStepper extends StatelessWidget {
                 size: size,
                 color: foreground,
                 onTap: onDecrease,
+                enabled: true,
               ),
               RollingNumber(
                 quantity,
@@ -327,6 +334,7 @@ class CardStepper extends StatelessWidget {
               size: size,
               color: foreground,
               onTap: selected ? onIncrease : onAdd,
+              enabled: canIncrease,
             ),
           ],
         ),
@@ -342,6 +350,7 @@ class _StepButton extends StatelessWidget {
     required this.size,
     required this.color,
     required this.onTap,
+    required this.enabled,
   });
 
   final AppIconKind icon;
@@ -349,14 +358,16 @@ class _StepButton extends StatelessWidget {
   final double size;
   final Color color;
   final VoidCallback onTap;
+  final bool enabled;
 
   @override
   Widget build(BuildContext context) => Semantics(
     button: true,
+    enabled: enabled,
     label: label,
     child: InkWell(
       customBorder: const CircleBorder(),
-      onTap: onTap,
+      onTap: enabled ? onTap : null,
       child: SizedBox(
         width: size,
         height: size,

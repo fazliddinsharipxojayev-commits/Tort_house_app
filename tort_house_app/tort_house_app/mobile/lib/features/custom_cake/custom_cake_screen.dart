@@ -45,7 +45,8 @@ class _CustomCakeScreenState extends ConsumerState<CustomCakeScreen> {
   void initState() {
     super.initState();
     _selectedProductId = ref
-        .read(productsProvider)
+        .read(allProductsProvider)
+        .values
         .where((product) => product.imageKey == widget.initialCake)
         .firstOrNull
         ?.id;
@@ -190,10 +191,8 @@ class _CustomCakeScreenState extends ConsumerState<CustomCakeScreen> {
         ],
       );
     }
-    final visibleCategories = ref.watch(visibleCategoriesProvider);
-    final categoriesById = {
-      for (final item in visibleCategories) item.id: item,
-    };
+    final categories = ref.watch(categoriesProvider);
+    final categoriesById = {for (final item in categories) item.id: item};
     final cakeCategories = [
       for (final id in settings.cakeOrderCategoryIds) ?categoriesById[id],
     ];
@@ -203,7 +202,8 @@ class _CustomCakeScreenState extends ConsumerState<CustomCakeScreen> {
     final cakeProducts = selectedCategory == null
         ? const <Product>[]
         : ref
-              .watch(productsProvider)
+              .watch(allProductsProvider)
+              .values
               .where((product) => product.categoryId == selectedCategory.id)
               .toList();
     final selectedDate = _date ?? dateOnly(_firstReadyMoment(branch));

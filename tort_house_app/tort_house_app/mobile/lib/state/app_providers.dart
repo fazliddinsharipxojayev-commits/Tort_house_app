@@ -206,28 +206,39 @@ class CartController extends Notifier<Map<String, int>> {
   static const maxPerItem = 99;
 
   @override
-  Map<String, int> build() =>
-      ref
-          .watch(localStoreProvider)
-          .readJson<Map<String, int>>(
-            _key,
-            (json) => {
-              for (final entry in (json! as Map).entries)
-                if (entry.value is int && (entry.value as int) > 0)
-                  '${entry.key}': entry.value as int,
-            },
-          ) ??
-      const {};
+  Map<String, int> build() {
+    final products = ref.watch(allProductsProvider);
+    final stored = ref
+        .watch(localStoreProvider)
+        .readJson<Map<String, int>>(
+          _key,
+          (json) => {
+            for (final entry in (json! as Map).entries)
+              if (entry.value is int && (entry.value as int) > 0)
+                '${entry.key}': entry.value as int,
+          },
+        );
+    if (stored == null) return const {};
+    return {
+      for (final entry in stored.entries)
+        if (min(entry.value, products[entry.key]?.stock ?? maxPerItem) > 0)
+          entry.key: min(entry.value, products[entry.key]?.stock ?? maxPerItem),
+    };
+  }
 
   void _set(Map<String, int> next) {
     state = Map.unmodifiable(next);
     ref.read(localStoreProvider).writeJson(_key, next.isEmpty ? null : next);
   }
 
-  void add(String productId, [int quantity = 1]) => _set({
-    ...state,
-    productId: min((state[productId] ?? 0) + quantity, maxPerItem),
-  });
+  void add(String productId, [int quantity = 1]) {
+    if (quantity <= 0) return;
+    final maxQuantity =
+        ref.read(allProductsProvider)[productId]?.stock ?? maxPerItem;
+    final nextQuantity = min((state[productId] ?? 0) + quantity, maxQuantity);
+    if (nextQuantity <= 0) return;
+    _set({...state, productId: nextQuantity});
+  }
 
   void remove(String productId) {
     final next = Map<String, int>.of(state);
