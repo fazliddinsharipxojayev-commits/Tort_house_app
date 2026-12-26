@@ -653,9 +653,9 @@ function CategoryList({ data, onChanged }: { data: Data; onChanged: () => Promis
   return (
     <>
       <p className="muted note">
-        Yangi Clopos bo‘limlari ham ilova kategoriyasi bo‘lib avtomatik qo‘shiladi. «O‘zi qo‘shilmasin»ni
-        tanlasangiz, keyingi importlarda qo‘shilmaydi. Mahsulot filialda mavjud bo‘lsa ko‘rinadi; rasmi yo‘qlari
-        rasm qo‘ygach ko‘rsatiladi.
+        Clopos bo‘limlari ilova kategoriyalariga avtomatik qo‘shilmaydi. Ilovada shu nomdagi kategoriya yarating;
+        «Hozir yangilash»da mos Clopos mahsulotlari unga qo‘shiladi. Boshqa bo‘limlar «Ilovada yo‘q» qoladi.
+        Mahsulot filialda mavjud bo‘lsa ko‘rinadi; rasmi yo‘q mahsulot rasm qo‘ygach ko‘rsatiladi.
       </p>
       <ul className="list">
         {data.cloposCategories

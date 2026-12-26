@@ -391,6 +391,21 @@ begin
     and not exists (select 1 from products p where p.clopos_id = i.id)
   on conflict (id) do nothing;
   get diagnostics added = row_count;
+
+  update products product
+  set category_id = category.app_category_id
+  from clopos_items item
+  join clopos_categories category on category.id = item.category_id
+  where product.clopos_id = item.id
+    and category.app_category_id is not null
+    and product.category_id is distinct from category.app_category_id;
+
+  delete from categories category
+  where category.id like 'clopos-category-%'
+    and not exists (
+      select 1 from products product where product.category_id = category.id
+    );
+
   return added;
 end;
 $$;
@@ -407,30 +422,25 @@ begin
     raise exception 'SHORT_MENU';
   end if;
 
+  update clopos_categories
+  set app_category_id = null, auto_import = true
+  where app_category_id like 'clopos-category-%';
+
+  update categories
+  set active = false
+  where id like 'clopos-category-%' and active;
+
   insert into clopos_categories (id, name)
   select distinct on (row.id) row.id, row.name
   from jsonb_to_recordset(categories) as row(id integer, name text)
   on conflict (id) do update set name = excluded.name;
-
-  insert into categories (id, name, image_key, lead_days, sort_order)
-  select 'clopos-category-' || category.id, category.name, '', 0,
-         (select coalesce(max(sort_order), 0) from categories)
-           + row_number() over (order by category.name, category.id)
-  from clopos_categories category
-  where category.app_category_id is null
-    and category.auto_import
-    and btrim(category.name) <> ''
-    and not exists (
-      select 1 from categories existing
-      where lower(btrim(existing.name)) = lower(btrim(category.name))
-    )
-  on conflict (id) do nothing;
 
   update clopos_categories category
   set app_category_id = (
     select existing.id
     from categories existing
     where lower(btrim(existing.name)) = lower(btrim(category.name))
+      and existing.active
     order by existing.sort_order, existing.id
     limit 1
   )
@@ -439,6 +449,7 @@ begin
     and exists (
       select 1 from categories existing
       where lower(btrim(existing.name)) = lower(btrim(category.name))
+        and existing.active
     );
 
   insert into clopos_items (id, name, category_id, price, image_url, active)

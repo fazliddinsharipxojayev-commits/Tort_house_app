@@ -5,7 +5,7 @@ import { PGlite } from "@electric-sql/pglite";
 
 const schema = await readFile(new URL("../sql/schema.sql", import.meta.url), "utf8");
 
-test("Clopos imports products from new categories and marks availability per branch", async (t) => {
+test("Clopos sync only maps to admin-created categories and imports matching products", async (t) => {
   const database = new PGlite();
   await database.exec(schema);
   const query = async (sql, params) => {
@@ -27,17 +27,42 @@ test("Clopos imports products from new categories and marks availability per bra
     "select store_clopos_menu($1, $2::jsonb, $3::jsonb)",
     [
       "north",
-      JSON.stringify([{ id: 90, name: "Seasonal cakes" }]),
+      JSON.stringify([
+        { id: 90, name: "Seasonal cakes" },
+        { id: 91, name: "Unconfigured Clopos category" },
+      ]),
       JSON.stringify([
         { id: 901, name: "Available pastry", category: 90, price: 20000, image: "https://images.example/available.jpg", active: true },
-        { id: 902, name: "Sold out pastry", category: 90, price: 18000, image: "https://images.example/sold-out.jpg", active: true },
+        { id: 902, name: "Unmapped pastry", category: 91, price: 18000, image: "https://images.example/unmapped.jpg", active: true },
       ]),
     ],
   );
 
+  assert.deepEqual((await pool.query("select id from categories")).rows, []);
+  assert.equal((await pool.query("select import_clopos_items() as added")).rows[0].added, 0);
+
+  await pool.query(
+    `insert into categories (id, name, image_key, sort_order)
+     values ('seasonal-cakes', 'Seasonal cakes', 'admin-category-image', 0)`,
+  );
+  await pool.query(
+    "select store_clopos_menu($1, $2::jsonb, $3::jsonb)",
+    [
+      "north",
+      JSON.stringify([
+        { id: 90, name: "Seasonal cakes" },
+        { id: 91, name: "Unconfigured Clopos category" },
+      ]),
+      JSON.stringify([
+        { id: 901, name: "Available pastry", category: 90, price: 20000, image: "https://images.example/available.jpg", active: true },
+        { id: 902, name: "Unmapped pastry", category: 91, price: 18000, image: "https://images.example/unmapped.jpg", active: true },
+      ]),
+    ],
+  );
   const mapped = await pool.query("select app_category_id from clopos_categories where id = 90");
-  assert.equal(mapped.rows[0].app_category_id, "clopos-category-90");
-  await pool.query("select import_clopos_items()");
+  assert.equal(mapped.rows[0].app_category_id, "seasonal-cakes");
+  assert.equal((await pool.query("select app_category_id from clopos_categories where id = 91")).rows[0].app_category_id, null);
+  assert.equal((await pool.query("select import_clopos_items() as added")).rows[0].added, 1);
   await pool.query(
     "select store_clopos_stock($1, $2::jsonb)",
     ["north", JSON.stringify([{ id: 901, quantity: 3 }, { id: 902, quantity: 0 }])],
@@ -45,17 +70,66 @@ test("Clopos imports products from new categories and marks availability per bra
   await pool.query("select apply_clopos()");
 
   const catalog = (await pool.query("select get_catalog() as catalog")).rows[0].catalog;
-  assert.ok(catalog.categories.some((category) => category.id === "clopos-category-90"));
+  assert.deepEqual(catalog.categories.map((category) => category.id), ["seasonal-cakes"]);
   assert.deepEqual(
     catalog.products.map((product) => ({
       id: product.id,
       branchIds: product.branches.map((branch) => branch.id),
     })),
+    [{ id: "clopos-901", branchIds: ["north"] }],
+  );
+});
+
+test("Clopos sync repairs products previously imported under generated categories", async (t) => {
+  const database = new PGlite();
+  await database.exec(schema);
+  const query = async (sql, params) => {
+    const result = await database.query(sql, params);
+    return { ...result, rowCount: result.rows.length };
+  };
+  t.after(() => database.close());
+
+  await query("insert into branches (id, name) values ('north', 'North')");
+  await query(
+    `insert into clopos_branches (branch_id, brand, client_id, venue_id)
+     values ('north', 'brand', 'client', 1)`,
+  );
+  await query(
+    `insert into categories (id, name, image_key)
+     values ('clopos-category-92', 'Seasonal cakes', '')`,
+  );
+  await query(
+    `insert into clopos_categories (id, name, app_category_id, auto_import)
+     values (92, 'Seasonal cakes', 'clopos-category-92', false)`,
+  );
+  await query(
+    `insert into clopos_items (id, name, category_id, price, image_url)
+     values (921, 'Imported pastry', 92, 20000, 'https://images.example/pastry.jpg')`,
+  );
+  await query(
+    `insert into products (id, category_id, name, price, image_url, active, clopos_id)
+     values ('clopos-921', 'clopos-category-92', 'Imported pastry', 20000,
+             'https://images.example/pastry.jpg', true, 921)`,
+  );
+  await query(
+    `insert into categories (id, name, image_key, sort_order)
+     values ('seasonal-cakes', 'Seasonal cakes', 'admin-category-image', 0)`,
+  );
+  await query(
+    "select store_clopos_menu($1, $2::jsonb, $3::jsonb)",
     [
-      { id: "clopos-901", branchIds: ["north"] },
-      { id: "clopos-902", branchIds: [] },
+      "north",
+      JSON.stringify([{ id: 92, name: "Seasonal cakes" }]),
+      JSON.stringify([
+        { id: 921, name: "Imported pastry", category: 92, price: 20000, image: "https://images.example/pastry.jpg", active: true },
+      ]),
     ],
   );
+  await query("select import_clopos_items()");
+
+  const product = await query("select category_id from products where clopos_id = 921");
+  assert.equal(product.rows[0].category_id, "seasonal-cakes");
+  assert.equal((await query("select active from categories where id = 'clopos-category-92'")).rows.length, 0);
 });
 
 test("Clopos categories explicitly excluded in admin stay unmapped", async (t) => {

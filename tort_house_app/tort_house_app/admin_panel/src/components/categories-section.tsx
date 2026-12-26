@@ -30,7 +30,11 @@ import {
 export function CategoriesSection() {
   const toast = useToast();
   const state = useLoaded<Category[]>(
-    useCallback(() => run(db().from("categories").select("*").order("sort_order").order("name")), []),
+    useCallback(
+      () => run(db().from("categories").select("*").order("sort_order").order("name"))
+        .then((rows) => rows.filter((row) => !row.id.startsWith("clopos-category-"))),
+      [],
+    ),
   );
   const { setData, reload } = state;
   const [editing, setEditing] = useState<Category | "new" | null>(null);
