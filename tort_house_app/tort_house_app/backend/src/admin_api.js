@@ -868,9 +868,9 @@ async function fetchOpenApiStock(pool, connection) {
   const client = new CloposOpenApiClient(pool, connection);
   const rows = await client.allStock();
   const stock = new Map();
-  for (const row of rows) {
+  for (const [index, row] of rows.entries()) {
     if (!row || typeof row !== "object" || Array.isArray(row)) {
-      logOpenApiStockShape(rows);
+      logOpenApiStockShape(rows, { index, row, invalidFields: ["row"] });
       throw new CloposProblem("Clopos Open API qoldiq javobidagi mahsulot yoki miqdor noto‘g‘ri.");
     }
     if (row.deletedAt != null) continue;
@@ -882,7 +882,11 @@ async function fetchOpenApiStock(pool, connection) {
       ? 0
       : safeStockInteger(row.reserved);
     if (id === null || quantity === null || reserved === null || reserved < 0) {
-      logOpenApiStockShape(rows);
+      const invalidFields = [];
+      if (id === null) invalidFields.push("productId");
+      if (quantity === null) invalidFields.push("quantity");
+      if (reserved === null || reserved < 0) invalidFields.push("reserved");
+      logOpenApiStockShape(rows, { index, row, invalidFields });
       throw new CloposProblem("Clopos Open API qoldiq javobidagi mahsulot yoki miqdor noto‘g‘ri.");
     }
     stock.set(id, (stock.get(id) ?? 0) + quantity - reserved);
@@ -1211,11 +1215,38 @@ function openApiStockPage(json) {
   return { items, total };
 }
 
-function logOpenApiStockShape(value) {
+function logOpenApiStockShape(value, rejected = null) {
   console.warn(
     "Clopos Open API stock response parsing failed; response shape:",
-    JSON.stringify(openApiStockShape(value)),
+    JSON.stringify({
+      shape: openApiStockShape(value),
+      ...(rejected ? {
+        index: rejected.index,
+        invalidFields: rejected.invalidFields,
+        rejectedRow: openApiStockRow(rejected.row),
+      } : {}),
+    }),
   );
+}
+
+function openApiStockRow(row) {
+  if (!row || typeof row !== "object" || Array.isArray(row)) return typeof row;
+  const keys = ["id", "productId", "product_id", "item_id", "sku", "quantity", "reserved", "deletedAt"];
+  const values = Object.fromEntries(
+    keys
+      .filter((key) => Object.hasOwn(row, key))
+      .map((key) => [key, loggableStockValue(row[key])]),
+  );
+  if (row.product && typeof row.product === "object" && Object.hasOwn(row.product, "id")) {
+    values.productIdNested = loggableStockValue(row.product.id);
+  }
+  return values;
+}
+
+function loggableStockValue(value) {
+  if (value === null || typeof value === "number" || typeof value === "boolean") return value;
+  if (typeof value === "string") return value.slice(0, 100);
+  return typeof value;
 }
 
 function openApiStockShape(value) {

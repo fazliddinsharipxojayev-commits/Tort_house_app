@@ -284,8 +284,12 @@ test("Clopos API sync encrypts credentials, imports menu, and updates stock", as
     openApiStockResponse = {
       access_token: "sensitive-access-token",
       data: {
-        items: [{ product_id: "invalid-id", quantity: "invalid", client_secret: "sensitive-secret" }],
-        total: 1,
+        items: [
+          { productId: 34, quantity: 5, deletedAt: null },
+          { productId: 35, quantity: 2, deletedAt: null },
+          { product_id: "invalid-id", quantity: "invalid", client_secret: "sensitive-secret" },
+        ],
+        total: 3,
       },
     };
     const invalidStockResult = await syncClopos(pool, { mode: "stock", branch: "test" });
@@ -294,5 +298,7 @@ test("Clopos API sync encrypts credentials, imports menu, and updates stock", as
     console.warn = originalWarn;
   }
   assert.ok(parseWarnings.some((message) => message.includes("product_id")));
+  assert.ok(parseWarnings.some((message) => message.includes('"index":2')));
+  assert.ok(parseWarnings.some((message) => message.includes('"product_id":"invalid-id"')));
   assert.doesNotMatch(parseWarnings.join(" "), /sensitive-access-token|sensitive-secret/);
 });
