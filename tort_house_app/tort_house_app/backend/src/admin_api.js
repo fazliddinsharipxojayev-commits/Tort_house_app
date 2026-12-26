@@ -67,6 +67,40 @@ function publishTableChange(table) {
   if (catalogTables.has(table)) publishCatalogChanged();
 }
 
+async function removeCategoryReferences(client, categoryIds) {
+  if (!categoryIds.length) return;
+  const removed = new Set(categoryIds);
+  const result = await client.query(
+    "select key, value from settings where key = any($1::text[])",
+    [["cake_order_category_ids", "product_recommendations"]],
+  );
+  for (const setting of result.rows) {
+    let value = setting.value;
+    if (setting.key === "cake_order_category_ids" && Array.isArray(value)) {
+      value = value.filter((id) => !removed.has(id));
+    } else if (setting.key === "product_recommendations" && Array.isArray(value)) {
+      value = value.flatMap((rule) => {
+        if (!rule || typeof rule !== "object" || Array.isArray(rule)) return [rule];
+        const primary = Array.isArray(rule.primary_category_ids)
+          ? rule.primary_category_ids.filter((id) => !removed.has(id))
+          : [];
+        const recommended = Array.isArray(rule.recommended_category_ids)
+          ? rule.recommended_category_ids.filter((id) => !removed.has(id))
+          : [];
+        return primary.length && recommended.length
+          ? [{ ...rule, primary_category_ids: primary, recommended_category_ids: recommended }]
+          : [];
+      });
+    } else {
+      continue;
+    }
+    await client.query(
+      "update settings set value = $2::jsonb where key = $1",
+      [setting.key, JSON.stringify(value)],
+    );
+  }
+}
+
 export function startCloposSyncSchedule(pool) {
   for (const [mode, interval] of [["stock", 2 * 60_000], ["menu", 30 * 60_000]]) {
     const timer = setInterval(() => {
@@ -173,10 +207,34 @@ export function createAdminRouter(pool) {
       if (!columns) return response.status(404).json(dbError("42P01", "Unknown table."));
       const { where, values } = buildWhere(request, columns);
       if (!where) return response.status(400).json(dbError("22023", "A delete filter is required."));
-      const result = await pool.query(
-        `delete from ${quote(table)}${where} returning *`,
-        values,
-      );
+      let result;
+      if (table === "categories") {
+        const client = await pool.connect();
+        try {
+          await client.query("begin");
+          await client.query(
+            `delete from products
+             where category_id in (select id from categories${where})`,
+            values,
+          );
+          result = await client.query(
+            `delete from categories${where} returning *`,
+            values,
+          );
+          await removeCategoryReferences(client, result.rows.map((row) => row.id));
+          await client.query("commit");
+        } catch (error) {
+          await client.query("rollback");
+          throw error;
+        } finally {
+          client.release();
+        }
+      } else {
+        result = await pool.query(
+          `delete from ${quote(table)}${where} returning *`,
+          values,
+        );
+      }
       publishTableChange(table);
       response.json(result.rows);
     } catch (error) {

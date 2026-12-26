@@ -21,6 +21,7 @@ import {
   ImageField,
   MoveButtons,
   Ready,
+  Switch,
   SwitchRow,
   Thumb,
   useLoaded,
@@ -38,6 +39,25 @@ export function CategoriesSection() {
   );
   const { setData, reload } = state;
   const [editing, setEditing] = useState<Category | "new" | null>(null);
+  const [updating, setUpdating] = useState<Set<string>>(() => new Set());
+
+  async function toggleActive(category: Category, active: boolean) {
+    setUpdating((current) => new Set(current).add(category.id));
+    try {
+      await run(db().from("categories").update({ active }).eq("id", category.id).select("id"));
+      setData((current) => current.map((row) => row.id === category.id ? { ...row, active } : row));
+      toast(active ? "Kategoriya ilovada ko‘rinadi" : "Kategoriya va mahsulotlari ilovada yashirildi");
+    } catch (error) {
+      toast(errorText(error), true);
+      await reload();
+    } finally {
+      setUpdating((current) => {
+        const next = new Set(current);
+        next.delete(category.id);
+        return next;
+      });
+    }
+  }
 
   async function move(rows: Category[], from: number, to: number) {
     const next = moved(rows, from, to);
@@ -73,6 +93,12 @@ export function CategoriesSection() {
                     </span>
                   </div>
                   <div className="item-actions">
+                    <Switch
+                      checked={category.active}
+                      disabled={updating.has(category.id)}
+                      label={`${category.name}: ilovada ko‘rinsin`}
+                      onChange={(active) => void toggleActive(category, active)}
+                    />
                     <MoveButtons index={index} count={rows.length} onMove={(to) => void move(rows, index, to)} />
                     <button type="button" className="icon-button" aria-label={`${category.name}: tahrirlash`} title="Tahrirlash" onClick={() => setEditing(category)}>
                       <Icon name="edit" size={18} />

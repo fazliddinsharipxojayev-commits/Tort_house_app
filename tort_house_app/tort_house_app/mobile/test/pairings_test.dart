@@ -56,6 +56,34 @@ void main() {
     );
   });
 
+  test(
+    'category recommendations include every product in selected category order',
+    () {
+      final recommendedProducts = [
+        for (var i = 0; i < 9; i++) _product('first-$i', 'first'),
+        for (var i = 0; i < 3; i++) _product('second-$i', 'second'),
+      ];
+
+      expect(
+        ids(recommendFromCategories(recommendedProducts, ['second', 'first'])),
+        [
+          'second-0',
+          'second-1',
+          'second-2',
+          'first-0',
+          'first-1',
+          'first-2',
+          'first-3',
+          'first-4',
+          'first-5',
+          'first-6',
+          'first-7',
+          'first-8',
+        ],
+      );
+    },
+  );
+
   test('cakes fill the row only when nothing ready is left', () {
     expect(
       ids(

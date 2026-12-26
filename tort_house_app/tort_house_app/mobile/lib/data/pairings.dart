@@ -4,7 +4,6 @@ List<Product> recommendFromCategories(
   List<Product> products,
   List<String> categoryIds, {
   Set<String> except = const {},
-  int limit = 8,
   bool requireImages = false,
 }) {
   final result = <Product>[];
@@ -16,7 +15,6 @@ List<Product> recommendFromCategories(
         continue;
       }
       result.add(product);
-      if (result.length >= limit) return result;
     }
   }
   return result;
