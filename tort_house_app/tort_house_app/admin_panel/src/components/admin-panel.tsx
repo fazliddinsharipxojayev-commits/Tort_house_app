@@ -17,6 +17,9 @@ import { Icon } from "@/components/ui";
 import { asset } from "@/lib/asset";
 import { type Section, sections } from "@/lib/sections";
 
+// Increase by 0.1 for each admin update published to GitHub.
+const ADMIN_VERSION = "1.0";
+
 const views: Record<Section, () => ReactNode> = {
   dashboard: () => <DashboardSection />,
   orders: () => <OrdersSection />,
@@ -68,6 +71,7 @@ export function AdminPanel({ section }: { section: Section }) {
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img src={asset("/assets/images/logo_icon_gold.png")} alt="" width={42} height={42} />
           <b>Tort House</b>
+          <small className="brand-version">Tort_house_app&amp;&amp;admin_v{ADMIN_VERSION}</small>
         </div>
         <nav id="menu" aria-label="Bo‘limlar">
           {sections.map((item) => (
