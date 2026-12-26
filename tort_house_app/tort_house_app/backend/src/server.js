@@ -4,6 +4,7 @@ import path from "node:path";
 import express from "express";
 import pg from "pg";
 import { createAdminRouter, createAuthRouter, startCloposSyncSchedule } from "./admin_api.js";
+import { createCloposWebhookHandler } from "./clopos_webhook.js";
 import { hashPassword } from "./security.js";
 import { cancelOrder, createOrder, getOrders, OrderError } from "./orders.js";
 
@@ -30,6 +31,11 @@ app.use((request, response, next) => {
   }
   return response.status(403).json({ code: "ORIGIN_NOT_ALLOWED", message: "Origin is not allowed." });
 });
+app.post(
+  "/api/webhooks/clopos",
+  express.raw({ type: "application/json", limit: "32kb" }),
+  createCloposWebhookHandler(pool),
+);
 app.use(express.json({ limit: "32kb" }));
 app.use("/v1/auth", createAuthRouter(pool));
 app.use("/v1/admin", createAdminRouter(pool));

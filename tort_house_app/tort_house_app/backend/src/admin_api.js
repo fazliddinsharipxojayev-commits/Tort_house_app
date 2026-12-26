@@ -46,6 +46,8 @@ const jsonColumns = {
 let cloposSchedule = Promise.resolve();
 let cloposLoginTurn = Promise.resolve();
 let cloposOpenApiLoginTurn = Promise.resolve();
+const cloposWebhookSyncCooldown = new Map();
+const cloposWebhookSyncing = new Set();
 
 export function startCloposSyncSchedule(pool) {
   for (const [mode, interval] of [["stock", 2 * 60_000], ["menu", 30 * 60_000]]) {
@@ -672,6 +674,46 @@ export async function syncClopos(pool, body) {
     results.push(...await Promise.all(branches.map((branch) => syncCloposBranch(pool, branch, false))));
   }
   return { ok: results.every((row) => row.ok), results };
+}
+
+export async function queueCloposStockSync(pool, installationId, venueId, sync = syncClopos) {
+  const result = await pool.query(
+    `select branch_id
+     from clopos_branches
+     where enabled and open_api_installation_id = $1 and venue_id = $2`,
+    [installationId, venueId],
+  );
+  const now = Date.now();
+  for (const [branchId, queuedAt] of cloposWebhookSyncCooldown) {
+    if (now - queuedAt >= 10 * 60_000 && !cloposWebhookSyncing.has(branchId)) {
+      cloposWebhookSyncCooldown.delete(branchId);
+    }
+  }
+
+  let queued = 0;
+  for (const row of result.rows) {
+    const lastQueuedAt = cloposWebhookSyncCooldown.get(row.branch_id);
+    if ((lastQueuedAt !== undefined && now - lastQueuedAt < 4_000) || cloposWebhookSyncing.has(row.branch_id)) {
+      continue;
+    }
+    cloposWebhookSyncCooldown.set(row.branch_id, now);
+    cloposWebhookSyncing.add(row.branch_id);
+    queued += 1;
+    setImmediate(() => {
+      Promise.resolve()
+        .then(() => sync(pool, { mode: "stock", branch: row.branch_id }))
+        .then((syncResult) => {
+          if (!syncResult?.ok) {
+            console.warn(`Clopos webhook stock sync failed for branch ${row.branch_id}.`);
+          }
+        })
+        .catch((error) => {
+          console.error(`Clopos webhook stock sync failed for branch ${row.branch_id}:`, error?.message ?? error);
+        })
+        .finally(() => cloposWebhookSyncing.delete(row.branch_id));
+    });
+  }
+  return { matched: result.rows.length, queued };
 }
 
 async function syncCloposBranch(pool, branchId, withMenu) {
