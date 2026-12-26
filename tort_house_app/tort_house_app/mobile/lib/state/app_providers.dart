@@ -139,14 +139,14 @@ final allProductsProvider = Provider<Map<String, Product>>((ref) {
   };
 });
 
-/// Tanlangan filialda bor mahsulotlar menyu va qidiruvda ko‘rsatiladi.
+/// Menyu va qidiruvda filial qoldig‘idan qat’i nazar barcha katalog mahsulotlari ko‘rsatiladi.
 final browseProductsProvider = Provider<List<Product>>(
-  (ref) => ref.watch(productsProvider),
+  (ref) => ref.watch(allProductsProvider).values.toList(),
 );
 
-/// Tanlangan filialda mahsuloti bor kategoriyalar.
+/// Admin katalogidagi barcha faol kategoriyalar ko‘rsatiladi.
 final browseCategoriesProvider = Provider<List<Category>>(
-  (ref) => ref.watch(visibleCategoriesProvider),
+  (ref) => ref.watch(categoriesProvider),
 );
 
 /// Faqat tanlangan filialda bor mahsulotlar. Filial tanlanmagan bo‘lsa, hammasi.

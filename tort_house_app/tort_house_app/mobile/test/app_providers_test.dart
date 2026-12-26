@@ -9,13 +9,14 @@ import 'package:tort_house/state/app_providers.dart';
 
 void main() {
   test(
-    'browse products and categories are limited to selected-branch stock',
+    'browsing includes all catalog products and categories regardless of branch stock',
     () {
       const catalog = Catalog(
         branches: [Branch(id: 'north', name: 'North')],
         categories: [
           Category(id: 'desserts', name: 'Desserts', imageKey: ''),
           Category(id: 'drinks', name: 'Drinks', imageKey: ''),
+          Category(id: 'empty', name: 'Empty category', imageKey: ''),
         ],
         products: [
           Product(
@@ -51,12 +52,15 @@ void main() {
 
       expect(
         container.read(browseProductsProvider).map((product) => product.id),
-        ['available'],
+        ['available', 'sold-out'],
       );
       expect(
         container.read(browseCategoriesProvider).map((category) => category.id),
-        ['desserts'],
+        ['desserts', 'drinks', 'empty'],
       );
+      expect(container.read(productsProvider).map((product) => product.id), [
+        'available',
+      ]);
     },
   );
 

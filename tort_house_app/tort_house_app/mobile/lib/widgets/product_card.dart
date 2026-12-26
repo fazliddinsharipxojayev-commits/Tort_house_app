@@ -156,7 +156,7 @@ class _AvailabilityBadge extends StatelessWidget {
       borderRadius: BorderRadius.circular(99),
     ),
     child: Text(
-      'Sotuvda hozircha mavjud emas',
+      'Bu mahsulot hozircha mavjud emas',
       maxLines: 1,
       overflow: TextOverflow.ellipsis,
       style: AppTypography.label.copyWith(

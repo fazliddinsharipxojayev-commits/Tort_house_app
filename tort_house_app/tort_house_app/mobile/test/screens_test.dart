@@ -180,38 +180,38 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('menyuda faqat tanlangan filialda mavjud mahsulotlar ko‘rinadi', (
-    tester,
-  ) async {
-    final app = await pumpApp(tester, path: '/menu', branch: 'yangiqorgon');
-    final products = app.container.read(allProductsProvider);
-    final available = products.values
-        .where((product) => product.availableIn('yangiqorgon'))
-        .toList();
-    expect(
-      app.container.read(browseProductsProvider).map((product) => product.id),
-      unorderedEquals(available.map((product) => product.id)),
-    );
-    expect(
-      app.container
-          .read(browseCategoriesProvider)
-          .map((category) => category.id),
-      unorderedEquals(available.map((product) => product.categoryId).toSet()),
-    );
-    expect(products['p2']!.availableIn('yangiqorgon'), isFalse);
-    expect(
-      app.container
-          .read(browseProductsProvider)
-          .any((product) => product.id == 'p2'),
-      isFalse,
-    );
+  testWidgets(
+    'menyu barcha mahsulotlarni ko‘rsatib, filialda yo‘qni belgilaydi',
+    (tester) async {
+      final app = await pumpApp(tester, path: '/menu', branch: 'yangiqorgon');
+      final products = app.container.read(allProductsProvider);
+      expect(
+        app.container.read(browseProductsProvider).map((product) => product.id),
+        unorderedEquals(products.keys),
+      );
+      expect(
+        app.container
+            .read(browseCategoriesProvider)
+            .map((category) => category.id),
+        unorderedEquals(
+          app.container.read(categoriesProvider).map((category) => category.id),
+        ),
+      );
+      expect(products['p2']!.availableIn('yangiqorgon'), isFalse);
+      expect(
+        app.container
+            .read(browseProductsProvider)
+            .any((product) => product.id == 'p2'),
+        isTrue,
+      );
 
-    await settle(tester);
-    app.router.go('/categories/sh');
-    await settle(tester);
-    expect(find.text('Cheesecake "Nyu-York"'), findsNothing);
-    expect(find.text('Bu yerda hozircha yo‘q'), findsOneWidget);
-  });
+      await settle(tester);
+      app.router.go('/categories/sh');
+      await settle(tester);
+      expect(find.text('Cheesecake "Nyu-York"'), findsOneWidget);
+      expect(find.text('Bu mahsulot hozircha mavjud emas'), findsWidgets);
+    },
+  );
 
   testWidgets('buyurtmani bekor qilish', (tester) async {
     final app = await pumpApp(tester, size: const Size(390, 1600));
