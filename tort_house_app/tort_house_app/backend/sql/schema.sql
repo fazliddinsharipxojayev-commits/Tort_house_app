@@ -402,6 +402,13 @@ begin
     and category.app_category_id is not null
     and product.category_id is distinct from category.app_category_id;
 
+  update products product
+  set image_url = item.image_url
+  from clopos_items item
+  where product.clopos_id = item.id
+    and item.image_url <> ''
+    and product.image_url is distinct from item.image_url;
+
   delete from categories category
   where category.id like 'clopos-category-%'
     and not exists (

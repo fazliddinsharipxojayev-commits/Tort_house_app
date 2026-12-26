@@ -69,7 +69,7 @@ class _ProductScreenState extends ConsumerState<ProductScreen> {
         product.availableIn(branch?.id) &&
         (product.stock == null || product.stock! > 0);
     final settings = ref.watch(settingsProvider);
-    final products = ref.watch(productsProvider);
+    final products = ref.watch(browseProductsProvider);
     final recommendedCategoryIds = settings.productRecommendations
         .where((rule) => rule.primaryCategoryIds.contains(product.categoryId))
         .expand((rule) => rule.recommendedCategoryIds)
@@ -79,7 +79,6 @@ class _ProductScreenState extends ConsumerState<ProductScreen> {
       products,
       recommendedCategoryIds,
       except: {product.id},
-      requireImages: true,
     );
 
     return AnimatedSlide(

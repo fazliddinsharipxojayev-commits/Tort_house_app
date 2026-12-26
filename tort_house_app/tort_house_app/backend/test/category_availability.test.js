@@ -187,3 +187,51 @@ test("Clopos categories explicitly excluded in admin stay unmapped", async (t) =
   const imported = await query("select import_clopos_items() as added");
   assert.equal(imported.rows[0].added, 0);
 });
+
+test("Clopos menu sync refreshes images for products already imported into the app", async (t) => {
+  const database = new PGlite();
+  await database.exec(schema);
+  const query = async (sql, params) => {
+    const result = await database.query(sql, params);
+    return { ...result, rowCount: result.rows.length };
+  };
+  t.after(() => database.close());
+
+  await query("insert into branches (id, name) values ('north', 'North')");
+  await query(
+    `insert into clopos_branches (branch_id, brand, client_id, venue_id)
+     values ('north', 'brand', 'client', 1)`,
+  );
+  await query(
+    `insert into categories (id, name, image_key)
+     values ('cakes', 'Cakes', 'cake-category')`,
+  );
+  await query(
+    `insert into clopos_categories (id, name, app_category_id)
+     values (90, 'Cakes', 'cakes')`,
+  );
+  await query(
+    `insert into clopos_items (id, name, category_id, price, image_url)
+     values (901, 'Cake', 90, 20000, 'https://images.example/old-cake.jpg')`,
+  );
+  await query(
+    `insert into products (id, category_id, name, price, image_url, active, clopos_id)
+     values ('clopos-901', 'cakes', 'Cake', 20000,
+             'https://images.example/old-cake.jpg', true, 901)`,
+  );
+
+  await query(
+    "select store_clopos_menu($1, $2::jsonb, $3::jsonb)",
+    [
+      "north",
+      JSON.stringify([{ id: 90, name: "Cakes" }]),
+      JSON.stringify([
+        { id: 901, name: "Cake", category: 90, price: 20000, image: "https://images.example/new-cake.jpg", active: true },
+      ]),
+    ],
+  );
+  await query("select import_clopos_items()");
+
+  const product = await query("select image_url from products where clopos_id = 901");
+  assert.equal(product.rows[0].image_url, "https://images.example/new-cake.jpg");
+});

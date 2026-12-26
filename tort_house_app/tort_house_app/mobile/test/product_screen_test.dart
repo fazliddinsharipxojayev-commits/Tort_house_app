@@ -9,6 +9,75 @@ import 'package:tort_house/state/app_providers.dart';
 import 'package:tort_house/widgets/qty_control.dart';
 
 void main() {
+  testWidgets(
+    'configured recommendations include products unavailable at the selected branch',
+    (tester) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(390, 844);
+      addTearDown(tester.view.resetPhysicalSize);
+
+      const catalog = Catalog(
+        branches: [Branch(id: 'north', name: 'North')],
+        categories: [
+          Category(id: 'sushi', name: 'Sushilar', imageKey: ''),
+          Category(id: 'drinks', name: 'Coffee', imageKey: ''),
+        ],
+        products: [
+          Product(
+            id: 'sushi-product',
+            categoryId: 'sushi',
+            name: 'Sushi product',
+            price: 60000,
+            imageKey: 'product_heart_cake',
+            description: '',
+            branchPrices: {'north': null},
+          ),
+          Product(
+            id: 'drink-product',
+            categoryId: 'drinks',
+            name: 'Recommended drink',
+            price: 12000,
+            imageKey: '',
+            description: '',
+            branchPrices: {},
+          ),
+        ],
+        banners: [],
+        promos: [],
+      );
+      final container = ProviderContainer(
+        overrides: [
+          repositoryProvider.overrideWithValue(_CatalogRepository(catalog)),
+          settingsProvider.overrideWithValue(
+            const ShopSettings(
+              productRecommendations: [
+                ProductRecommendationRule(
+                  primaryCategoryIds: ['sushi'],
+                  recommendedCategoryIds: ['drinks'],
+                ),
+              ],
+            ),
+          ),
+        ],
+      );
+      addTearDown(container.dispose);
+      container.read(branchProvider.notifier).select(catalog.branches.first);
+
+      await tester.pumpWidget(
+        UncontrolledProviderScope(
+          container: container,
+          child: const MaterialApp(
+            home: ProductScreen(productId: 'sushi-product'),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('Birga tanovvul qiling'), findsOneWidget);
+      expect(find.text('Recommended drink'), findsOneWidget);
+    },
+  );
+
   testWidgets('product details scroll and dismiss downward from the image', (
     tester,
   ) async {
@@ -96,4 +165,16 @@ void main() {
     expect(find.text('Open cake'), findsOneWidget);
     expect(find.text('Yurakli tort "Mehr"'), findsNothing);
   });
+}
+
+class _CatalogRepository extends MockRepository {
+  _CatalogRepository(this._catalog);
+
+  final Catalog _catalog;
+
+  @override
+  Catalog get initialCatalog => _catalog;
+
+  @override
+  Future<Catalog> getCatalog() async => _catalog;
 }
