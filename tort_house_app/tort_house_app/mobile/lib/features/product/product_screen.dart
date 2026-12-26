@@ -142,7 +142,7 @@ class _ProductScreenState extends ConsumerState<ProductScreen> {
                       children: [
                         Expanded(
                           child: Text(
-                            '${branch!.label}ida hozir yo‘q',
+                            'Sotuv mavjudligi tasdiqlanmagan',
                             style: AppTypography.bodyStrong,
                           ),
                         ),

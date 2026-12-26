@@ -653,8 +653,9 @@ function CategoryList({ data, onChanged }: { data: Data; onChanged: () => Promis
   return (
     <>
       <p className="muted note">
-        Kategoriya tanlasangiz, shu bo‘limdagi mahsulotlar ilovaga o‘zi qo‘shiladi, yangilari ham. Rasmi yo‘qlari
-        yashirin turadi, rasm qo‘ygach ko‘rsatasiz.
+        Yangi Clopos bo‘limlari ham ilova kategoriyasi bo‘lib avtomatik qo‘shiladi. «O‘zi qo‘shilmasin»ni
+        tanlasangiz, keyingi importlarda qo‘shilmaydi. Mahsulot filialda mavjud bo‘lsa ko‘rinadi; rasmi yo‘qlari
+        rasm qo‘ygach ko‘rsatiladi.
       </p>
       <ul className="list">
         {data.cloposCategories

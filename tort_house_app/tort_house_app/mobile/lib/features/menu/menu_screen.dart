@@ -20,8 +20,8 @@ class MenuScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final query = ref.watch(searchQueryProvider);
     final searching = searchKey(query).isNotEmpty;
-    final categories = ref.watch(visibleCategoriesProvider);
-    final products = ref.watch(productsProvider);
+    final categories = ref.watch(browseCategoriesProvider);
+    final products = ref.watch(browseProductsProvider);
     final names = {for (final item in categories) item.id: item.name};
     final matches = searching
         ? products
@@ -142,8 +142,8 @@ class _BranchLine extends ConsumerWidget {
               Expanded(
                 child: Text(
                   branch == null
-                      ? 'Filialni tanlang, faqat bor mahsulotlar ko‘rinadi'
-                      : '${branch.label}ida bor mahsulotlar',
+                      ? 'Filialni tanlang, faol menyuni ko‘ring'
+                      : '${branch.label} menyusi',
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: AppTypography.caption.copyWith(

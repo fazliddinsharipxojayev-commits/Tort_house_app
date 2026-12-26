@@ -445,10 +445,8 @@ class _PopularSection extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final categories = orderHomeCategories(
-      ref.watch(visibleCategoriesProvider),
-    );
-    final products = ref.watch(productsProvider);
+    final categories = orderHomeCategories(ref.watch(browseCategoriesProvider));
+    final products = ref.watch(browseProductsProvider);
     final wanted = ref.watch(selectedCategoryProvider);
     final category =
         categories.where((item) => item.id == wanted).firstOrNull ??
@@ -497,7 +495,7 @@ class _PopularSection extends ConsumerWidget {
               ? Padding(
                   padding: const EdgeInsets.symmetric(vertical: 36),
                   child: Text(
-                    'Bu filialda hozircha mahsulot yo‘q',
+                    'Hozircha faol mahsulot yo‘q',
                     textAlign: TextAlign.center,
                     style: AppTypography.body.copyWith(color: AppColors.muted),
                   ),

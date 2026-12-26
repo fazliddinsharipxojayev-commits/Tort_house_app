@@ -21,6 +21,9 @@ class ProductCard extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final branch = ref.watch(branchProvider);
+    final availabilityUnconfirmed =
+        branch != null && !product.availableIn(branch.id);
     final quantity = ref.watch(
       cartProvider.select((cart) => cart[product.id] ?? 0),
     );
@@ -71,19 +74,29 @@ class ProductCard extends ConsumerWidget {
                     Positioned(
                       right: 8,
                       bottom: 8,
-                      child: CardStepper(
-                        quantity: quantity,
-                        onAdd: () => addProductToCart(
-                          context,
-                          ref,
-                          product.id,
-                          photo: photo,
-                        ),
-                        onIncrease: () =>
-                            changeProductQuantity(context, ref, product.id, 1),
-                        onDecrease: () =>
-                            changeProductQuantity(context, ref, product.id, -1),
-                      ),
+                      child: availabilityUnconfirmed
+                          ? const _AvailabilityBadge()
+                          : CardStepper(
+                              quantity: quantity,
+                              onAdd: () => addProductToCart(
+                                context,
+                                ref,
+                                product.id,
+                                photo: photo,
+                              ),
+                              onIncrease: () => changeProductQuantity(
+                                context,
+                                ref,
+                                product.id,
+                                1,
+                              ),
+                              onDecrease: () => changeProductQuantity(
+                                context,
+                                ref,
+                                product.id,
+                                -1,
+                              ),
+                            ),
                     ),
                   ],
                 ),
@@ -130,6 +143,30 @@ class ProductCard extends ConsumerWidget {
       ),
     );
   }
+}
+
+class _AvailabilityBadge extends StatelessWidget {
+  const _AvailabilityBadge();
+
+  @override
+  Widget build(BuildContext context) => Container(
+    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 7),
+    decoration: BoxDecoration(
+      color: const Color(0xE6FFFFFF),
+      borderRadius: BorderRadius.circular(99),
+    ),
+    child: Text(
+      'Sotuv tasdiqlanmagan',
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+      style: AppTypography.label.copyWith(
+        color: AppColors.muted,
+        fontSize: 9,
+        fontWeight: FontWeight.w700,
+        letterSpacing: 0,
+      ),
+    ),
+  );
 }
 
 /// Tanlangan filialdagi mavjud qoldiqni ko‘rsatadi.

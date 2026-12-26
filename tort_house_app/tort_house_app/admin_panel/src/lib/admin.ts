@@ -60,6 +60,7 @@ export type CloposCategory = {
   name: string;
   app_category_id: string | null;
   counted: boolean;
+  auto_import: boolean;
 };
 
 export type CloposItem = {

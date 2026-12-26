@@ -18,7 +18,7 @@ const tables = {
   settings: ["key", "value"],
   orders: ["id", "number", "method", "branch_id", "customer_name", "customer_phone", "address", "delivery_zone", "latitude", "longitude", "courier_note", "comment", "payment", "wanted_date", "wanted_time", "items_total", "delivery_fee", "discount", "promo_code", "total", "status", "was_ready", "access_token", "created_at", "updated_at"],
   clopos_branches: ["branch_id", "brand", "client_id", "venue_id", "integrator_id", "open_api_client_id", "open_api_installation_id", "enabled", "stock_at", "menu_at", "last_error", "error_at", "stock_count"],
-  clopos_categories: ["id", "name", "app_category_id", "counted"],
+  clopos_categories: ["id", "name", "app_category_id", "counted", "auto_import"],
   clopos_items: ["id", "name", "category_id", "price", "image_url", "active", "ignored"],
   clopos_stock: ["branch_id", "item_id", "price", "active", "quantity"],
 };
@@ -613,7 +613,7 @@ async function runAdminRpc(pool, name, args, admin) {
   if (name === "clopos_map_category") {
     await pool.query(
       `update clopos_categories
-       set app_category_id = nullif($1, ''), counted = $2
+       set app_category_id = nullif($1, ''), counted = $2, auto_import = false
        where id = $3`,
       [String(args.app_category ?? ""), args.is_counted !== false, Number(args.target)],
     );

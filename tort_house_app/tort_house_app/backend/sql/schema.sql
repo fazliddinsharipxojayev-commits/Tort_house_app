@@ -190,8 +190,12 @@ create table if not exists clopos_categories (
   id integer primary key,
   name text not null,
   app_category_id text references categories(id) on delete set null,
-  counted boolean not null default true
+  counted boolean not null default true,
+  auto_import boolean not null default true
 );
+
+alter table clopos_categories
+  add column if not exists auto_import boolean not null default true;
 
 create table if not exists clopos_items (
   id integer primary key,
@@ -407,6 +411,35 @@ begin
   select distinct on (row.id) row.id, row.name
   from jsonb_to_recordset(categories) as row(id integer, name text)
   on conflict (id) do update set name = excluded.name;
+
+  insert into categories (id, name, image_key, lead_days, sort_order)
+  select 'clopos-category-' || category.id, category.name, '', 0,
+         (select coalesce(max(sort_order), 0) from categories)
+           + row_number() over (order by category.name, category.id)
+  from clopos_categories category
+  where category.app_category_id is null
+    and category.auto_import
+    and btrim(category.name) <> ''
+    and not exists (
+      select 1 from categories existing
+      where lower(btrim(existing.name)) = lower(btrim(category.name))
+    )
+  on conflict (id) do nothing;
+
+  update clopos_categories category
+  set app_category_id = (
+    select existing.id
+    from categories existing
+    where lower(btrim(existing.name)) = lower(btrim(category.name))
+    order by existing.sort_order, existing.id
+    limit 1
+  )
+  where category.app_category_id is null
+    and category.auto_import
+    and exists (
+      select 1 from categories existing
+      where lower(btrim(existing.name)) = lower(btrim(category.name))
+    );
 
   insert into clopos_items (id, name, category_id, price, image_url, active)
   select distinct on (row.id) row.id, row.name, category.id, row.price, row.image, row.active

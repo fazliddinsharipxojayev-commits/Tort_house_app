@@ -21,7 +21,7 @@ class CategoryScreen extends ConsumerWidget {
         .firstOrNull;
     final branch = ref.watch(branchProvider);
     final products = [
-      for (final product in ref.watch(productsProvider))
+      for (final product in ref.watch(browseProductsProvider))
         if (product.categoryId == categoryId) product,
     ];
 

@@ -151,22 +151,37 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('har filialda faqat o‘zida bor mahsulotlar ko‘rinadi', (
+  testWidgets('menyuda faqat tanlangan filialda mavjud mahsulotlar ko‘rinadi', (
     tester,
   ) async {
-    final app = await pumpApp(tester, path: '/menu');
+    final app = await pumpApp(tester, path: '/menu', branch: 'yangiqorgon');
     final products = app.container.read(allProductsProvider);
-    for (final id in ['chortoq', 'uychi', 'yangiqorgon', 'uchqorgon']) {
-      app.container.read(branchProvider.notifier).select(branch(id));
-      final shown = app.container.read(productsProvider).map((p) => p.id);
-      expect(
-        shown,
-        products.values.where((p) => p.availableIn(id)).map((p) => p.id),
-      );
-    }
-    expect(app.container.read(productsProvider), hasLength(7));
+    final available = products.values
+        .where((product) => product.availableIn('yangiqorgon'))
+        .toList();
+    expect(
+      app.container.read(browseProductsProvider).map((product) => product.id),
+      unorderedEquals(available.map((product) => product.id)),
+    );
+    expect(
+      app.container
+          .read(browseCategoriesProvider)
+          .map((category) => category.id),
+      unorderedEquals(available.map((product) => product.categoryId).toSet()),
+    );
+    expect(products['p2']!.availableIn('yangiqorgon'), isFalse);
+    expect(
+      app.container
+          .read(browseProductsProvider)
+          .any((product) => product.id == 'p2'),
+      isFalse,
+    );
+
     await settle(tester);
-    expect(find.text('Shirinliklar'), findsNothing);
+    app.router.go('/categories/sh');
+    await settle(tester);
+    expect(find.text('Cheesecake "Nyu-York"'), findsNothing);
+    expect(find.text('Bu yerda hozircha yo‘q'), findsOneWidget);
   });
 
   testWidgets('buyurtmani bekor qilish', (tester) async {
