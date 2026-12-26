@@ -1,12 +1,12 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:tort_house/data/models/bakery_models.dart' show OrderMethod;
+import 'package:tort_house/data/models/bakery_models.dart'
+    show OrderMethod, ShopSettings;
 import 'package:tort_house/features/custom_cake/custom_cake_screen.dart';
 import 'package:tort_house/features/home/home_screen.dart';
 import 'package:tort_house/state/app_providers.dart';
 import 'package:tort_house/widgets/hero_banner.dart';
-import 'package:tort_house/widgets/product_card.dart';
 
 import 'helpers.dart';
 
@@ -101,12 +101,24 @@ void main() {
   testWidgets('cake order page shows available cakes and its 24-hour time', (
     tester,
   ) async {
-    await pumpApp(tester, path: '/custom-cake');
+    final app = await pumpApp(
+      tester,
+      path: '/custom-cake',
+      settings: const ShopSettings(cakeOrderCategoryIds: ['tort']),
+    );
+
+    expect(app.container.read(settingsProvider).cakeOrderCategoryIds, ['tort']);
+    expect(
+      app.container
+          .read(visibleCategoriesProvider)
+          .map((category) => category.id),
+      contains('tort'),
+    );
 
     expect(find.byType(CustomCakeScreen), findsOneWidget);
     expect(find.text('Tort buyurtma qilish'), findsOneWidget);
     expect(find.text('Tortlar'), findsAtLeastNWidgets(2));
-    expect(find.byType(ProductCard), findsWidgets);
+    expect(find.byKey(const ValueKey('cake-product-p1')), findsOneWidget);
     final scrollable = find
         .byWidgetPredicate(
           (widget) =>
@@ -121,5 +133,23 @@ void main() {
       findsOneWidget,
     );
     expect(find.textContaining('Eng yaqin vaqt:'), findsOneWidget);
+  });
+
+  testWidgets('cake order page is blocked when admin disables it', (
+    tester,
+  ) async {
+    await pumpApp(
+      tester,
+      path: '/custom-cake',
+      settings: const ShopSettings(cakeOrdersEnabled: false),
+    );
+
+    expect(
+      find.text(
+        'Hozircha ilovadan buyurtma qilish ishlamayapti, tez orada ishga tushadi!',
+      ),
+      findsOneWidget,
+    );
+    expect(find.text('Telegramda yozish'), findsNothing);
   });
 }

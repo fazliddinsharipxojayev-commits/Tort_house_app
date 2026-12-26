@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import '../models/bakery_models.dart';
 
 /// Buyurtma yuborishdagi xato. [code] bazadan keladi, [message] mijozga ko‘rsatiladi.
@@ -63,6 +65,7 @@ abstract interface class Repository {
 
   /// Yangi menyu. Yuklab bo‘lmasa, [OrderFailure] beradi.
   Future<Catalog> getCatalog();
+  Stream<void> watchCatalogChanges();
   Future<BakeryOrder> createOrder(OrderDraft draft);
   Future<List<BakeryOrder>> getOrders(List<String> tokens);
   Future<BakeryOrder> cancelOrder(String token);

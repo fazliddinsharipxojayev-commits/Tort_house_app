@@ -23,10 +23,15 @@ class ProfileScreen extends ConsumerWidget {
     final favourites = ref.watch(favouritesProvider).length;
     final addresses = ref.watch(addressesProvider);
     final branch = ref.watch(branchProvider);
+    final settings = ref.watch(settingsProvider);
     final selectedAddress = addresses.firstOrNull;
     final zone = selectedAddress == null
         ? null
-        : branch?.zone(selectedAddress.zoneId);
+        : (settings.deliveryLocations.isNotEmpty
+                  ? settings.deliveryLocations
+                  : branch?.deliveryZones ?? const [])
+              .where((item) => item.id == selectedAddress.zoneId)
+              .firstOrNull;
     final addressSummary = selectedAddress == null
         ? null
         : '${zone == null ? '' : '${zone.name} · '}${selectedAddress.label}\n'

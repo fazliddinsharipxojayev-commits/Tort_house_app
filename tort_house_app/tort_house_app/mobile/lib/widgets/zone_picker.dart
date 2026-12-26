@@ -15,15 +15,21 @@ Future<DeliveryZone?> showZonePicker(
   BuildContext context,
   Branch branch, {
   String? selectedId,
+}) => showLocationPicker(context, branch.deliveryZones, selectedId: selectedId);
+
+Future<DeliveryZone?> showLocationPicker(
+  BuildContext context,
+  List<DeliveryZone> locations, {
+  String? selectedId,
 }) => showAppSheet<DeliveryZone>(
   context,
-  builder: (_) => _ZoneSheet(branch: branch, selectedId: selectedId),
+  builder: (_) => _ZoneSheet(locations: locations, selectedId: selectedId),
 );
 
 class _ZoneSheet extends StatefulWidget {
-  const _ZoneSheet({required this.branch, required this.selectedId});
+  const _ZoneSheet({required this.locations, required this.selectedId});
 
-  final Branch branch;
+  final List<DeliveryZone> locations;
   final String? selectedId;
 
   @override
@@ -35,10 +41,17 @@ class _ZoneSheetState extends State<_ZoneSheet> {
   static const _searchFrom = 12;
 
   var _query = '';
+  String? _selectedId;
+
+  @override
+  void initState() {
+    super.initState();
+    _selectedId = widget.selectedId;
+  }
 
   @override
   Widget build(BuildContext context) {
-    final zones = widget.branch.deliveryZones;
+    final zones = widget.locations;
     final groups = <int, List<DeliveryZone>>{};
     for (final zone in zones) {
       if (matchesSearch(_query, [zone.name])) {
@@ -59,7 +72,7 @@ class _ZoneSheetState extends State<_ZoneSheet> {
           Text('Qayerga yetkazamiz?', style: AppTypography.h1),
           const SizedBox(height: 5),
           Text(
-            'Mahalla yoki qishlog‘ingizni tanlang, narxi shunga qarab',
+            'Manzilingiz nomini tanlang, narxi shu joyga qarab belgilanadi',
             style: AppTypography.body.copyWith(color: AppColors.muted),
           ),
           if (zones.length > _searchFrom) ...[
@@ -85,8 +98,8 @@ class _ZoneSheetState extends State<_ZoneSheet> {
                 for (final zone in groups[fee]!)
                   ChoicePill(
                     label: zone.name,
-                    selected: zone.id == widget.selectedId,
-                    onTap: () => Navigator.of(context).pop(zone),
+                    selected: zone.id == _selectedId,
+                    onTap: () => setState(() => _selectedId = zone.id),
                   ),
               ],
             ),
@@ -98,7 +111,6 @@ class _ZoneSheetState extends State<_ZoneSheet> {
               style: AppTypography.bodyStrong,
             ),
           ],
-          const SizedBox(height: 14),
           Align(
             alignment: Alignment.centerLeft,
             child: TextButton.icon(
@@ -110,6 +122,17 @@ class _ZoneSheetState extends State<_ZoneSheet> {
               ),
               label: const Text('Joyingiz yo‘qmi? Bizdan so‘rang'),
             ),
+          ),
+          const SizedBox(height: 14),
+          FilledButton(
+            onPressed:
+                zones.where((zone) => zone.id == _selectedId).firstOrNull ==
+                    null
+                ? null
+                : () => Navigator.of(
+                    context,
+                  ).pop(zones.where((zone) => zone.id == _selectedId).first),
+            child: const Text('Shu manzilni tanlash'),
           ),
         ],
       ),
@@ -147,7 +170,7 @@ class ZoneRow extends StatelessWidget {
                 const SizedBox(width: 10),
                 Expanded(
                   child: Text(
-                    item?.name ?? 'Mahalla yoki qishloqni tanlang',
+                    item?.name ?? 'Manzilingiz nomini kiriting',
                     style: AppTypography.body.copyWith(
                       fontWeight: FontWeight.w700,
                     ),

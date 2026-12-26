@@ -48,10 +48,10 @@ void main() {
   ) async {
     final app = await openCheckout(tester);
     final price = app.container.read(cartSummaryProvider).itemsTotal;
-    expect(find.text('Mahalla yoki qishloqni tanlang'), findsOneWidget);
+    expect(find.text('Manzilingiz nomini kiriting'), findsOneWidget);
     expect(find.text('joyga qarab'), findsOneWidget);
 
-    await tester.tap(find.text('Mahalla yoki qishloqni tanlang'));
+    await tester.tap(find.text('Manzilingiz nomini kiriting'));
     await settle(tester);
     // Ro‘yxat narxlar bo‘yicha guruhlangan.
     for (final text in ["15 000 so'm", "30 000 so'm", "50 000 so'm"]) {
@@ -59,6 +59,9 @@ void main() {
     }
     expect(find.byKey(const ValueKey('zone-search')), findsNothing);
     await tester.tap(find.text('Guldurov'));
+    await settle(tester);
+    expect(find.text("50 000 so'm"), findsOneWidget);
+    await tester.tap(find.text('Shu manzilni tanlash'));
     await settle(tester);
     expect(find.text("50 000 so'm"), findsNWidgets(2));
     expect(find.text('joyga qarab'), findsNothing);
@@ -117,11 +120,11 @@ void main() {
       tester,
       address: home.withZone('uychi-markaz'),
     );
-    expect(find.text('Mahalla yoki qishloqni tanlang'), findsOneWidget);
+    expect(find.text('Manzilingiz nomini kiriting'), findsOneWidget);
     // Ro‘yxati yo‘q filialda umumiy narx qoladi.
     app.container.read(branchProvider.notifier).select(branch('uychi'));
     await settle(tester);
-    expect(find.text('Mahalla yoki qishloqni tanlang'), findsNothing);
+    expect(find.text('Manzilingiz nomini kiriting'), findsNothing);
     expect(find.text("15 000 so'm"), findsOneWidget);
   });
 
@@ -149,14 +152,17 @@ void main() {
     expect(find.text('Muchum'), findsNothing);
     await tester.tap(find.text('Oq yo‘l'));
     await settle(tester, 40);
+    await tester.tap(find.text('Shu manzilni tanlash'));
+    await settle(tester);
     final saved = app.container.read(deliveryAddressProvider);
     expect(saved?.zoneId, oqYol.id);
     expect(DeliveryAddress.fromJson(saved!.toJson()).zoneId, oqYol.id);
+    await tester.pump(const Duration(seconds: 2));
   });
 
   testWidgets('ro‘yxatda yo‘q joy: bog‘lanish yo‘li ko‘rinadi', (tester) async {
     await pumpApp(tester, path: '/address', zones: {'chortoq': many});
-    await tester.tap(find.text('Mahalla yoki qishloqni tanlang'));
+    await tester.tap(find.text('Manzilingiz nomini kiriting'));
     await settle(tester);
     await tester.enterText(find.byKey(const ValueKey('zone-search')), 'zzz');
     await settle(tester);

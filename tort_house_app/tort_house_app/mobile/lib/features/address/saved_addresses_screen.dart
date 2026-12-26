@@ -18,6 +18,10 @@ class SavedAddressesScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final addresses = ref.watch(addressesProvider);
     final branch = ref.watch(branchProvider);
+    final settings = ref.watch(settingsProvider);
+    final zones = settings.deliveryLocations.isNotEmpty
+        ? settings.deliveryLocations
+        : branch?.deliveryZones ?? const <DeliveryZone>[];
     return Column(
       children: [
         PageHeader(title: 'Manzillarim', onBack: () => goBack(context)),
@@ -36,7 +40,10 @@ class SavedAddressesScreen extends ConsumerWidget {
                   separatorBuilder: (_, _) => const SizedBox(height: 10),
                   itemBuilder: (context, index) => AddressTile(
                     address: addresses[index],
-                    zoneName: branch?.zone(addresses[index].zoneId)?.name,
+                    zoneName: zones
+                        .where((zone) => zone.id == addresses[index].zoneId)
+                        .firstOrNull
+                        ?.name,
                     selected: index == 0,
                     onTap: () {
                       ref

@@ -7,6 +7,7 @@ import {
   verifyPassword,
   verifyToken,
 } from "./security.js";
+import { publishCatalogChanged } from "./catalog_events.js";
 
 const tables = {
   branches: ["id", "name", "address", "phone", "map_url", "latitude", "longitude", "opens_at", "closes_at", "delivery_enabled", "delivery_zones", "active", "sort_order"],
@@ -48,12 +49,33 @@ let cloposLoginTurn = Promise.resolve();
 let cloposOpenApiLoginTurn = Promise.resolve();
 const cloposWebhookSyncCooldown = new Map();
 const cloposWebhookSyncing = new Set();
+const catalogTables = new Set([
+  "branches",
+  "categories",
+  "products",
+  "product_branch_availability",
+  "banners",
+  "promos",
+  "settings",
+  "clopos_branches",
+  "clopos_categories",
+  "clopos_items",
+  "clopos_stock",
+]);
+
+function publishTableChange(table) {
+  if (catalogTables.has(table)) publishCatalogChanged();
+}
 
 export function startCloposSyncSchedule(pool) {
   for (const [mode, interval] of [["stock", 2 * 60_000], ["menu", 30 * 60_000]]) {
     const timer = setInterval(() => {
       cloposSchedule = cloposSchedule
-        .then(() => syncClopos(pool, { mode }))
+        .then(async () => {
+          const result = await syncClopos(pool, { mode });
+          publishCatalogChanged();
+          return result;
+        })
         .catch((error) => console.error(`Scheduled Clopos ${mode} sync failed:`, error));
     }, interval);
     timer.unref();
@@ -117,6 +139,7 @@ export function createAdminRouter(pool) {
       }
       const inserted = [];
       for (const row of rows) inserted.push(await upsertRow(pool, table, columns, row, request.query.on_conflict));
+      publishTableChange(table);
       response.status(201).json(await addRelations(pool, table, inserted, String(request.query.select ?? "")));
     } catch (error) {
       next(error);
@@ -136,6 +159,7 @@ export function createAdminRouter(pool) {
         `update ${quote(table)} set ${assignments.join(", ")}${where} returning *`,
         [...values, ...entries.map(([key, value]) => databaseValue(table, key, value))],
       );
+      publishTableChange(table);
       response.json(await addRelations(pool, table, result.rows, String(request.query.select ?? "")));
     } catch (error) {
       next(error);
@@ -153,6 +177,7 @@ export function createAdminRouter(pool) {
         `delete from ${quote(table)}${where} returning *`,
         values,
       );
+      publishTableChange(table);
       response.json(result.rows);
     } catch (error) {
       next(error);
@@ -162,6 +187,7 @@ export function createAdminRouter(pool) {
   router.post("/rpc/:name", async (request, response, next) => {
     try {
       const result = await runAdminRpc(pool, request.params.name, request.body ?? {}, request.admin);
+      publishCatalogChanged();
       response.json(result);
     } catch (error) {
       next(error);
@@ -170,7 +196,9 @@ export function createAdminRouter(pool) {
 
   router.post("/functions/clopos-sync", async (request, response, next) => {
     try {
-      response.json(await syncClopos(pool, request.body ?? {}));
+      const result = await syncClopos(pool, request.body ?? {});
+      publishCatalogChanged();
+      response.json(result);
     } catch (error) {
       next(error);
     }
@@ -703,6 +731,7 @@ export async function queueCloposStockSync(pool, installationId, venueId, sync =
       Promise.resolve()
         .then(() => sync(pool, { mode: "stock", branch: row.branch_id }))
         .then((syncResult) => {
+          if (syncResult?.ok) publishCatalogChanged();
           if (!syncResult?.ok) {
             console.warn(`Clopos webhook stock sync failed for branch ${row.branch_id}.`);
           }

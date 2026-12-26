@@ -1,14 +1,13 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/theme/colors.dart';
 import '../../core/theme/typography.dart';
 import '../../core/utils/dates.dart';
 import '../../core/utils/links.dart';
+import '../../core/utils/money.dart';
 import '../../core/utils/order_text.dart';
 import '../../core/utils/phone.dart';
-import '../../data/cake_gallery.dart';
 import '../../data/models/bakery_models.dart';
 import '../../state/app_providers.dart';
 import '../../widgets/app_icons.dart';
@@ -19,7 +18,6 @@ import '../../widgets/bottom_sheet_host.dart';
 import '../../widgets/calendar_sheet.dart';
 import '../../widgets/chip_slider.dart';
 import '../../widgets/common.dart';
-import '../../widgets/product_card.dart';
 
 /// Maxsus tort: mijoz namuna va istaklarini belgilaydi, tayyor xabar
 /// Telegramda adminga ochiladi.
@@ -33,15 +31,12 @@ class CustomCakeScreen extends ConsumerStatefulWidget {
 }
 
 class _CustomCakeScreenState extends ConsumerState<CustomCakeScreen> {
-  static const _people = ['5 kishi', '10 kishi', '20 kishi', '30+ kishi'];
-  static const _tileWidth = 128.0;
+  static const _tileWidth = 166.0;
   static const _minimumLead = Duration(hours: 24);
 
   final _inscription = TextEditingController();
   final _wishes = TextEditingController();
-  late final ScrollController _gallery;
-  late int? _cake;
-  String? _size;
+  String? _selectedProductId;
   String? _categoryId;
   DateTime? _date;
   String? _time;
@@ -49,36 +44,33 @@ class _CustomCakeScreenState extends ConsumerState<CustomCakeScreen> {
   @override
   void initState() {
     super.initState();
-    final index = cakeGallery.indexWhere(
-      (cake) => cake.image == widget.initialCake,
-    );
-    _cake = index < 0 ? null : index;
+    _selectedProductId = ref
+        .read(productsProvider)
+        .where((product) => product.imageKey == widget.initialCake)
+        .firstOrNull
+        ?.id;
     final firstReady = _firstReadyMoment(ref.read(branchProvider));
     _date = dateOnly(firstReady);
     _time = _cakeTimes(_date!, ref.read(branchProvider)).firstOrNull;
-    _gallery = ScrollController(
-      initialScrollOffset: index < 1 ? 0 : index * (_tileWidth + 10) - 40,
-    );
   }
 
   @override
   void dispose() {
     _inscription.dispose();
     _wishes.dispose();
-    _gallery.dispose();
     super.dispose();
   }
 
   String _message() {
-    final cake = _cake == null ? null : cakeGallery[_cake!];
+    final product = _selectedProductId == null
+        ? null
+        : ref.read(allProductsProvider)[_selectedProductId];
     final branch = ref.read(branchProvider);
     final date = _date ?? dateOnly(_firstReadyMoment(branch));
     final times = _cakeTimes(date, branch);
     return customCakeMessage(
-      sample: cake?.name,
-      sampleUrl: cake?.url,
+      sample: product?.name,
       branch: branch?.name,
-      people: _size,
       date: date,
       time: times.contains(_time) ? _time : times.firstOrNull,
       inscription: _inscription.text,
@@ -89,6 +81,7 @@ class _CustomCakeScreenState extends ConsumerState<CustomCakeScreen> {
 
   Future<void> _write() async {
     FocusScope.of(context).unfocus();
+    if (!ref.read(settingsProvider).cakeOrdersEnabled) return;
     final message = _message();
     final username = ref.read(settingsProvider).telegram;
     if (await Links.telegram(username, text: message)) return;
@@ -171,39 +164,39 @@ class _CustomCakeScreenState extends ConsumerState<CustomCakeScreen> {
     ];
   }
 
-  List<Category> _cakeCategories(List<Category> categories) {
-    int priority(Category category) {
-      final name = category.name.toLowerCase();
-      if (name.contains('premium')) return 0;
-      if (name.contains('bayram')) return 1;
-      if (name.contains('fotiha')) return 2;
-      if (name.contains('tug')) return 3;
-      return 4;
-    }
-
-    final matching = categories.where((category) {
-      final name = category.name.toLowerCase();
-      return name.contains('premium') ||
-          name.contains('bayram') ||
-          name.contains('fotiha') ||
-          (name.contains('tug') && name.contains('tort'));
-    }).toList();
-    if (matching.isEmpty) {
-      return categories
-          .where((category) => category.name.toLowerCase().contains('tort'))
-          .toList();
-    }
-    matching.sort((a, b) => priority(a).compareTo(priority(b)));
-    return matching;
-  }
-
   @override
   Widget build(BuildContext context) {
     final settings = ref.watch(settingsProvider);
     final branch = ref.watch(branchProvider);
-    final cakeCategories = _cakeCategories(
-      ref.watch(visibleCategoriesProvider),
-    );
+    if (!settings.cakeOrdersEnabled) {
+      return Column(
+        children: [
+          PageHeader(
+            title: 'Tort buyurtma qilish',
+            onBack: () => goBack(context),
+          ),
+          const Expanded(
+            child: Center(
+              child: Padding(
+                padding: EdgeInsets.all(24),
+                child: Text(
+                  'Hozircha ilovadan buyurtma qilish ishlamayapti, tez orada ishga tushadi!',
+                  textAlign: TextAlign.center,
+                  style: AppTypography.h2,
+                ),
+              ),
+            ),
+          ),
+        ],
+      );
+    }
+    final visibleCategories = ref.watch(visibleCategoriesProvider);
+    final categoriesById = {
+      for (final item in visibleCategories) item.id: item,
+    };
+    final cakeCategories = [
+      for (final id in settings.cakeOrderCategoryIds) ?categoriesById[id],
+    ];
     final selectedCategory =
         cakeCategories.where((item) => item.id == _categoryId).firstOrNull ??
         cakeCategories.firstOrNull;
@@ -212,7 +205,6 @@ class _CustomCakeScreenState extends ConsumerState<CustomCakeScreen> {
         : ref
               .watch(productsProvider)
               .where((product) => product.categoryId == selectedCategory.id)
-              .take(6)
               .toList();
     final selectedDate = _date ?? dateOnly(_firstReadyMoment(branch));
     final availableTimes = _cakeTimes(selectedDate, branch);
@@ -249,41 +241,22 @@ class _CustomCakeScreenState extends ConsumerState<CustomCakeScreen> {
                 ChipSlider(
                   categories: cakeCategories,
                   selectedId: selectedCategory!.id,
-                  onSelected: (id) => setState(() => _categoryId = id),
+                  onSelected: (id) => setState(() {
+                    _categoryId = id;
+                    _selectedProductId = null;
+                  }),
                 ),
                 if (cakeProducts.isNotEmpty)
                   Padding(
-                    padding: const EdgeInsets.fromLTRB(18, 14, 18, 0),
-                    child: ProductGrid(products: cakeProducts),
+                    padding: const EdgeInsets.only(top: 14),
+                    child: _cakeProductRail(cakeProducts),
+                  )
+                else
+                  const Padding(
+                    padding: EdgeInsets.fromLTRB(18, 14, 18, 0),
+                    child: Text('Bu kategoriyada hozircha mahsulot yo‘q'),
                   ),
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(18, 8, 18, 0),
-                  child: TextButton(
-                    onPressed: () =>
-                        context.push('/categories/${selectedCategory.id}'),
-                    child: const Text('Barcha tortlarni ko‘rish'),
-                  ),
-                ),
               ],
-              const SizedBox(height: 16),
-              SizedBox(height: 194, child: _galleryList()),
-              _label('Necha kishiga'),
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 18),
-                child: Wrap(
-                  spacing: 8,
-                  runSpacing: 8,
-                  children: [
-                    for (final size in _people)
-                      ChoicePill(
-                        label: size,
-                        selected: size == _size,
-                        onTap: () =>
-                            setState(() => _size = size == _size ? null : size),
-                      ),
-                  ],
-                ),
-              ),
               _label('Qaysi kunga'),
               Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 18),
@@ -402,80 +375,65 @@ class _CustomCakeScreenState extends ConsumerState<CustomCakeScreen> {
     child: SectionTitle(text),
   );
 
-  Widget _galleryList() => ListView.separated(
-    controller: _gallery,
-    scrollDirection: Axis.horizontal,
-    padding: const EdgeInsets.symmetric(horizontal: 18),
-    itemCount: cakeGallery.length,
-    separatorBuilder: (_, _) => const SizedBox(width: 10),
-    itemBuilder: (context, index) {
-      final cake = cakeGallery[index];
-      final selected = index == _cake;
-      return Semantics(
-        button: true,
-        selected: selected,
-        child: GestureDetector(
-          onTap: () => setState(() => _cake = selected ? null : index),
-          child: SizedBox(
-            width: _tileWidth,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Expanded(
-                  child: Stack(
-                    fit: StackFit.expand,
-                    children: [
-                      Container(
-                        foregroundDecoration: BoxDecoration(
-                          borderRadius: BorderRadius.circular(18),
-                          border: selected
-                              ? Border.all(color: AppColors.burgundy, width: 3)
-                              : null,
-                        ),
-                        child: ClipRRect(
-                          borderRadius: BorderRadius.circular(18),
-                          child: AppImage(cake.asset),
-                        ),
-                      ),
-                      if (selected)
-                        const Positioned(
-                          right: 9,
-                          top: 9,
-                          child: DecoratedBox(
-                            decoration: BoxDecoration(
-                              color: AppColors.burgundy,
-                              shape: BoxShape.circle,
-                            ),
-                            child: Padding(
-                              padding: EdgeInsets.all(5),
-                              child: AppIcon(
-                                AppIconKind.check,
-                                size: 15,
-                                strokeWidth: 3,
-                                color: AppColors.card,
-                              ),
-                            ),
-                          ),
-                        ),
-                    ],
-                  ),
+  Widget _cakeProductRail(List<Product> products) => SizedBox(
+    height: 252,
+    child: ListView.separated(
+      scrollDirection: Axis.horizontal,
+      padding: const EdgeInsets.symmetric(horizontal: 18),
+      itemCount: products.length,
+      separatorBuilder: (_, _) => const SizedBox(width: 10),
+      itemBuilder: (context, index) {
+        final product = products[index];
+        final selected = product.id == _selectedProductId;
+        return Semantics(
+          key: ValueKey('cake-product-${product.id}'),
+          button: true,
+          selected: selected,
+          child: GestureDetector(
+            onTap: () => setState(
+              () => _selectedProductId = selected ? null : product.id,
+            ),
+            child: Container(
+              width: _tileWidth,
+              padding: const EdgeInsets.all(8),
+              decoration: BoxDecoration(
+                color: AppColors.card,
+                borderRadius: BorderRadius.circular(18),
+                border: Border.all(
+                  color: selected ? AppColors.burgundy : AppColors.line,
+                  width: selected ? 2.5 : 1,
                 ),
-                const SizedBox(height: 6),
-                Text(
-                  cake.name,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: AppTypography.caption.copyWith(
-                    color: selected ? AppColors.burgundy : AppColors.ink,
-                    fontWeight: selected ? FontWeight.w800 : FontWeight.w600,
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(12),
+                    child: SizedBox(
+                      width: double.infinity,
+                      height: 138,
+                      child: AppImage(product.imageKey),
+                    ),
                   ),
-                ),
-              ],
+                  const SizedBox(height: 8),
+                  Text(
+                    product.name,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: AppTypography.caption.copyWith(
+                      color: selected ? AppColors.burgundy : AppColors.ink,
+                      fontWeight: selected ? FontWeight.w800 : FontWeight.w600,
+                    ),
+                  ),
+                  const Spacer(),
+                  Text(formatMoney(product.price), style: AppTypography.price),
+                ],
+              ),
             ),
           ),
-        ),
-      );
-    },
+        );
+      },
+    ),
   );
 }
 

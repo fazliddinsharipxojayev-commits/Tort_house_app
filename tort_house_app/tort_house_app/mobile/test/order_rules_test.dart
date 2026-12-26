@@ -80,9 +80,9 @@ void main() {
 
   test('maxsus tort xabari faqat to‘ldirilgan qatorlardan iborat', () {
     expect(
-      customCakeMessage(sample: 'To‘y torti', people: '30+ kishi'),
+      customCakeMessage(sample: 'To‘y torti'),
       'Assalomu alaykum! Maxsus tort buyurtma qilmoqchiman.\n\n'
-      'Namuna: To‘y torti\nNecha kishiga: 30+ kishi',
+      'Namuna: To‘y torti',
     );
   });
 

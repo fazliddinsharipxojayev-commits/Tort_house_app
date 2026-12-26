@@ -42,19 +42,48 @@ final catalogProvider = NotifierProvider<CatalogController, CatalogState>(
 class CatalogController extends Notifier<CatalogState> {
   DateTime? _loadedAt;
   Future<void>? _running;
+  StreamSubscription<void>? _events;
+  Timer? _fallbackRefresh;
+  bool _refreshQueued = false;
 
   @override
   CatalogState build() {
-    final initial = ref.watch(repositoryProvider).initialCatalog;
+    final repository = ref.watch(repositoryProvider);
+    final initial = repository.initialCatalog;
+    _events = repository.watchCatalogChanges().listen(
+      (_) => unawaited(refresh()),
+      onError: (_) {},
+    );
+    _fallbackRefresh = Timer.periodic(
+      const Duration(seconds: 45),
+      (_) => unawaited(refresh()),
+    );
+    ref.onDispose(() {
+      unawaited(_events?.cancel());
+      _fallbackRefresh?.cancel();
+    });
     scheduleMicrotask(() {
       if (ref.mounted) unawaited(refresh());
     });
     return CatalogState(initial, refreshing: true);
   }
 
-  Future<void> refresh() => _running ??= _load().whenComplete(() {
-    _running = null;
-  });
+  Future<void> refresh() {
+    final running = _running;
+    if (running != null) {
+      _refreshQueued = true;
+      return running;
+    }
+    final next = _load().whenComplete(() {
+      _running = null;
+      if (_refreshQueued && ref.mounted) {
+        _refreshQueued = false;
+        unawaited(refresh());
+      }
+    });
+    _running = next;
+    return next;
+  }
 
   /// Ilovadagi katalog eskirgan bo‘lsa (50 soniyadan eski) backend’dan qayta olinadi.
   void refreshIfStale() {

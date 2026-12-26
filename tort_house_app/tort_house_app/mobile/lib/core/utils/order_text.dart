@@ -9,7 +9,6 @@ String customCakeMessage({
   String? sample,
   String? sampleUrl,
   String? branch,
-  String? people,
   DateTime? date,
   String? time,
   String inscription = '',
@@ -20,7 +19,6 @@ String customCakeMessage({
   '',
   if (sample != null) 'Namuna: $sample',
   ?sampleUrl,
-  if (people != null) 'Necha kishiga: $people',
   if (date != null)
     'Kerakli vaqt: ${formatDayLong(date)}${time == null ? '' : ', $time'}',
   if (branch != null) 'Filial: $branch',

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tort_house/data/local_store.dart';
@@ -32,7 +34,7 @@ void main() {
             price: 18000,
             imageKey: '',
             description: '',
-            branchPrices: const {},
+            branchPrices: {},
           ),
         ],
         banners: [],
@@ -57,6 +59,33 @@ void main() {
       );
     },
   );
+
+  test('catalog refreshes when the backend announces a saved change', () async {
+    final repository = _EventCatalogRepository();
+    final container = ProviderContainer(
+      overrides: [
+        repositoryProvider.overrideWithValue(repository),
+        localStoreProvider.overrideWithValue(MemoryStore()),
+      ],
+    );
+    addTearDown(container.dispose);
+    addTearDown(repository.close);
+
+    container.read(catalogProvider);
+    await Future<void>.delayed(const Duration(milliseconds: 10));
+    repository.catalog = const Catalog(
+      branches: [],
+      categories: [],
+      products: [],
+      banners: [],
+      promos: [],
+      settings: ShopSettings(bonusPercent: 9),
+    );
+    repository.changes.add(null);
+    await Future<void>.delayed(const Duration(milliseconds: 30));
+
+    expect(container.read(catalogProvider).catalog.settings.bonusPercent, 9);
+  });
 }
 
 class _CatalogRepository extends MockRepository {
@@ -69,4 +98,26 @@ class _CatalogRepository extends MockRepository {
 
   @override
   Future<Catalog> getCatalog() async => _catalog;
+}
+
+class _EventCatalogRepository extends MockRepository {
+  final changes = StreamController<void>.broadcast();
+  Catalog catalog = const Catalog(
+    branches: [],
+    categories: [],
+    products: [],
+    banners: [],
+    promos: [],
+  );
+
+  @override
+  Catalog get initialCatalog => catalog;
+
+  @override
+  Future<Catalog> getCatalog() async => catalog;
+
+  @override
+  Stream<void> watchCatalogChanges() => changes.stream;
+
+  Future<void> close() => changes.close();
 }

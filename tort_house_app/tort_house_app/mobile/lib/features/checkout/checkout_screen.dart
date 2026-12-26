@@ -285,9 +285,9 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
   }
 
   Future<void> _pickZone(_Checkout state) async {
-    final zone = await showZonePicker(
+    final zone = await showLocationPicker(
       context,
-      state.branch!,
+      state.deliveryZones,
       selectedId: state.zone?.id,
     );
     if (!mounted || zone == null) return;
@@ -617,10 +617,16 @@ class _Checkout {
 
   bool get _delivery => method == OrderMethod.delivery;
 
-  /// Bu filialda yetkazish narxi joyiga qarab har xil.
-  bool get needsZone => _delivery && (branch?.hasZones ?? false);
+  List<DeliveryZone> get deliveryZones => settings.deliveryLocations.isNotEmpty
+      ? settings.deliveryLocations
+      : branch?.deliveryZones ?? const [];
 
-  DeliveryZone? get zone => needsZone ? branch!.zone(address?.zoneId) : null;
+  /// Bu filialda yetkazish narxi joyiga qarab har xil.
+  bool get needsZone => _delivery && deliveryZones.isNotEmpty;
+
+  DeliveryZone? get zone => needsZone
+      ? deliveryZones.where((item) => item.id == address?.zoneId).firstOrNull
+      : null;
 
   bool get feeUnknown => needsZone && zone == null;
 

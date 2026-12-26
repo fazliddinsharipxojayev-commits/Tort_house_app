@@ -5,6 +5,7 @@ import express from "express";
 import pg from "pg";
 import { createAdminRouter, createAuthRouter, startCloposSyncSchedule } from "./admin_api.js";
 import { createCloposWebhookHandler } from "./clopos_webhook.js";
+import { subscribeCatalogEvents } from "./catalog_events.js";
 import { hashPassword } from "./security.js";
 import { cancelOrder, createOrder, getOrders, OrderError } from "./orders.js";
 
@@ -73,6 +74,8 @@ app.get("/v1/catalog", async (_request, response, next) => {
     next(error);
   }
 });
+
+app.get("/v1/catalog/events", subscribeCatalogEvents);
 
 app.post("/v1/orders", async (request, response, next) => {
   try {

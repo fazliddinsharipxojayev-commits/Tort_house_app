@@ -337,12 +337,36 @@ class Promo {
   final bool firstOrderOnly;
 }
 
+class ProductRecommendationRule {
+  const ProductRecommendationRule({
+    this.primaryCategoryIds = const [],
+    this.recommendedCategoryIds = const [],
+  });
+
+  factory ProductRecommendationRule.fromJson(Map<String, dynamic> json) =>
+      ProductRecommendationRule(
+        primaryCategoryIds: _strings(json['primary_category_ids']),
+        recommendedCategoryIds: _strings(json['recommended_category_ids']),
+      );
+
+  final List<String> primaryCategoryIds;
+  final List<String> recommendedCategoryIds;
+}
+
+List<String> _strings(Object? value) => value is List
+    ? value.whereType<String>().where((item) => item.isNotEmpty).toList()
+    : const [];
+
 /// Admin paneldagi «Sozlamalar». Yo‘q yoki noto‘g‘ri qiymat o‘rniga standart olinadi.
 class ShopSettings {
   const ShopSettings({
     this.deliveryFee = 15000,
     this.deliveryRadiusKm = 0,
+    this.deliveryLocations = const [],
     this.ordersEnabled = true,
+    this.cakeOrdersEnabled = true,
+    this.cakeOrderCategoryIds = const [],
+    this.productRecommendations = const [],
     this.bonusPercent = 3,
     this.telegram = 'tort_house_chartak',
     this.complaints = 'taklif_shikoyatlarbot',
@@ -377,7 +401,16 @@ class ShopSettings {
         0,
         number('delivery_radius_km', base.deliveryRadiusKm),
       ),
+      deliveryLocations: _maps(json['delivery_locations'])
+          .map(DeliveryZone.fromJson)
+          .where((zone) => zone.id.isNotEmpty && zone.name.isNotEmpty)
+          .toList(),
       ordersEnabled: json['orders_enabled'] != false,
+      cakeOrdersEnabled: json['cake_orders_enabled'] != false,
+      cakeOrderCategoryIds: _strings(json['cake_order_category_ids']),
+      productRecommendations: _maps(
+        json['product_recommendations'],
+      ).map(ProductRecommendationRule.fromJson).toList(),
       bonusPercent: number('bonus_percent', base.bonusPercent).clamp(0, 100),
       telegram: username('telegram_username', base.telegram),
       complaints: username('complaints_username', base.complaints),
@@ -394,7 +427,11 @@ class ShopSettings {
 
   /// 0 bo‘lsa, masofa cheklanmagan.
   final int deliveryRadiusKm;
+  final List<DeliveryZone> deliveryLocations;
   final bool ordersEnabled;
+  final bool cakeOrdersEnabled;
+  final List<String> cakeOrderCategoryIds;
+  final List<ProductRecommendationRule> productRecommendations;
   final int bonusPercent;
   final String telegram;
   final String complaints;

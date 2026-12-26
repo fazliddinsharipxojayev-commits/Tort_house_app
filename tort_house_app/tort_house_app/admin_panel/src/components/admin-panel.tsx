@@ -11,6 +11,7 @@ import { DashboardSection } from "@/components/dashboard-section";
 import { OrderAlarm, testSignal } from "@/components/order-alarm";
 import { OrdersSection } from "@/components/orders-section";
 import { ProductsSection } from "@/components/products-section";
+import { RecommendationsSection } from "@/components/recommendations-section";
 import { useSession } from "@/components/session";
 import { SettingsSection } from "@/components/settings-section";
 import { Icon } from "@/components/ui";
@@ -18,13 +19,14 @@ import { asset } from "@/lib/asset";
 import { type Section, sections } from "@/lib/sections";
 
 // Increase by 0.1 for each admin update published to GitHub.
-const ADMIN_VERSION = "1.3";
+const ADMIN_VERSION = "1.4";
 
 const views: Record<Section, () => ReactNode> = {
   dashboard: () => <DashboardSection />,
   orders: () => <OrdersSection />,
   products: () => <ProductsSection />,
   categories: () => <CategoriesSection />,
+  recommendations: () => <RecommendationsSection />,
   branches: () => <BranchesSection />,
   clopos: () => <CloposSection />,
   banners: () => <BannersSection />,

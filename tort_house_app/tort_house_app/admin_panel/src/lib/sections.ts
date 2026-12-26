@@ -3,6 +3,7 @@ export const sections = [
   { id: "orders", label: "Buyurtmalar", icon: "orders" },
   { id: "products", label: "Mahsulotlar", icon: "cake" },
   { id: "categories", label: "Kategoriyalar", icon: "grid" },
+  { id: "recommendations", label: "Tavsiyalar", icon: "cake" },
   { id: "branches", label: "Filiallar", icon: "store" },
   { id: "clopos", label: "Clopos", icon: "refresh" },
   { id: "banners", label: "Bannerlar", icon: "image" },

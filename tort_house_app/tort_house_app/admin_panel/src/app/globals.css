@@ -87,6 +87,17 @@ input:disabled { background: #f7f1e4; }
 .field > span, legend { font-weight: 700; }
 .field small, .switch-row small { display: block; color: var(--muted); font-size: 13px; }
 fieldset { min-width: 0; margin: 0; padding: 0; border: 0; }
+.settings-subtitle { margin: 20px 0 6px; color: var(--burgundy); font-size: 16px; }
+.settings-category-grid { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+.settings-category { min-height: 40px; padding: 8px 14px; border: 1px solid var(--line); border-radius: 20px; background: var(--white); color: var(--ink); font-weight: 700; }
+.settings-category:hover { border-color: var(--burgundy); }
+.settings-category.selected { border-color: var(--burgundy); background: var(--burgundy); color: var(--white); }
+.location-editor, .location-list, .recommendation-list { display: grid; gap: 14px; margin-top: 18px; }
+.location-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto; gap: 12px; align-items: end; padding: 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--cream); }
+.recommendation-rule { display: grid; gap: 12px; }
+.recommendation-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.recommendation-rule h3 { margin-top: 6px; color: var(--burgundy); }
+.recommendation-number { display: inline-grid; place-items: center; width: 22px; height: 22px; margin-right: 7px; border-radius: 50%; background: var(--gold); color: var(--burgundy); font-size: 12px; }
 
 .switch { width: 46px; height: 28px; flex: none; padding: 3px; border-radius: 14px; background: #cbb9ae; transition: background .15s; }
 .switch span { display: block; width: 22px; height: 22px; border-radius: 50%; background: var(--white); transition: transform .15s; }

@@ -1,3 +1,6 @@
+import 'dart:async';
+import 'dart:convert';
+
 import 'package:dio/dio.dart';
 
 import '../local_store.dart';
@@ -53,6 +56,31 @@ class ApiRepository implements Repository {
     final catalog = Catalog.fromJson(map);
     store.writeJson(_catalogKey, map);
     return catalog;
+  }
+
+  @override
+  Stream<void> watchCatalogChanges() async* {
+    while (true) {
+      try {
+        final response = await _dio.get<ResponseBody>(
+          'catalog/events',
+          options: Options(
+            responseType: ResponseType.stream,
+            receiveTimeout: Duration.zero,
+          ),
+        );
+        final body = response.data;
+        if (body == null) throw const OrderFailure('UNKNOWN');
+        await for (final line
+            in body.stream
+                .cast<List<int>>()
+                .transform(utf8.decoder)
+                .transform(const LineSplitter())) {
+          if (line.startsWith('data: changed')) yield null;
+        }
+      } catch (_) {}
+      await Future<void>.delayed(const Duration(seconds: 3));
+    }
   }
 
   @override

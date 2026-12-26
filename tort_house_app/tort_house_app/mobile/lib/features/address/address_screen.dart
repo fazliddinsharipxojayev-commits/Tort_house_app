@@ -158,10 +158,12 @@ class _AddressScreenState extends ConsumerState<AddressScreen> {
       if (!mounted) return;
     }
     final branch = ref.read(branchProvider);
-    if (branch != null && branch.hasZones && branch.zone(_zoneId) == null) {
-      await _pickZone(branch);
+    final zones = _deliveryZones(branch);
+    if (zones.isNotEmpty &&
+        zones.where((zone) => zone.id == _zoneId).firstOrNull == null) {
+      await _pickZone(zones);
       if (!mounted) return;
-      if (branch.zone(_zoneId) == null) {
+      if (zones.where((zone) => zone.id == _zoneId).firstOrNull == null) {
         _saving = false;
         return;
       }
@@ -183,8 +185,13 @@ class _AddressScreenState extends ConsumerState<AddressScreen> {
     goBack(context);
   }
 
-  Future<void> _pickZone(Branch branch) async {
-    final zone = await showZonePicker(context, branch, selectedId: _zoneId);
+  List<DeliveryZone> _deliveryZones(Branch? branch) {
+    final shared = ref.read(settingsProvider).deliveryLocations;
+    return shared.isNotEmpty ? shared : branch?.deliveryZones ?? const [];
+  }
+
+  Future<void> _pickZone(List<DeliveryZone> zones) async {
+    final zone = await showLocationPicker(context, zones, selectedId: _zoneId);
     if (mounted && zone != null) setState(() => _zoneId = zone.id);
   }
 
@@ -325,7 +332,11 @@ class _AddressScreenState extends ConsumerState<AddressScreen> {
 
   Widget _panel() {
     final branch = ref.watch(branchProvider);
-    final hasZones = branch?.hasZones ?? false;
+    final settings = ref.watch(settingsProvider);
+    final zones = settings.deliveryLocations.isNotEmpty
+        ? settings.deliveryLocations
+        : branch?.deliveryZones ?? const <DeliveryZone>[];
+    final hasZones = zones.isNotEmpty;
     // Joylar ro‘yxati bor filialda chegara shu ro‘yxatning o‘zi.
     final radius = hasZones ? 0 : ref.watch(settingsProvider).deliveryRadiusKm;
     final distance = branch?.distanceTo(_center.latitude, _center.longitude);
@@ -404,7 +415,10 @@ class _AddressScreenState extends ConsumerState<AddressScreen> {
         ],
         if (hasZones) ...[
           const SizedBox(height: 12),
-          ZoneRow(zone: branch!.zone(_zoneId), onTap: () => _pickZone(branch)),
+          ZoneRow(
+            zone: zones.where((zone) => zone.id == _zoneId).firstOrNull,
+            onTap: () => _pickZone(zones),
+          ),
         ],
         const SizedBox(height: 12),
         TextField(

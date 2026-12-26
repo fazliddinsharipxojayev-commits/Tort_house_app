@@ -66,14 +66,26 @@ class _ProductScreenState extends ConsumerState<ProductScreen> {
         .where((item) => item.id == product.categoryId)
         .firstOrNull;
     final available = product.availableIn(branch?.id);
-    final related = pairings(
-      ref.watch(productsProvider),
-      categories,
-      withCategories: {product.categoryId},
-      except: {product.id},
-      drinksFirst: category != null && !isBeverageCategory(category),
-      requireImages: true,
-    );
+    final settings = ref.watch(settingsProvider);
+    final products = ref.watch(productsProvider);
+    final rule = settings.productRecommendations
+        .where((item) => item.primaryCategoryIds.contains(product.categoryId))
+        .firstOrNull;
+    final related = rule == null
+        ? pairings(
+            products,
+            categories,
+            withCategories: {product.categoryId},
+            except: {product.id},
+            drinksFirst: category != null && !isBeverageCategory(category),
+            requireImages: true,
+          )
+        : recommendFromCategories(
+            products,
+            rule.recommendedCategoryIds,
+            except: {product.id},
+            requireImages: true,
+          );
 
     return AnimatedSlide(
       offset: Offset(0, _dragOffset / MediaQuery.sizeOf(context).height),
@@ -142,7 +154,7 @@ class _ProductScreenState extends ConsumerState<ProductScreen> {
                       children: [
                         Expanded(
                           child: Text(
-                            'Sotuv mavjudligi tasdiqlanmagan',
+                            'Sotuvda hozircha mavjud emas',
                             style: AppTypography.bodyStrong,
                           ),
                         ),

@@ -1,5 +1,27 @@
 import 'models/bakery_models.dart';
 
+List<Product> recommendFromCategories(
+  List<Product> products,
+  List<String> categoryIds, {
+  Set<String> except = const {},
+  int limit = 8,
+  bool requireImages = false,
+}) {
+  final result = <Product>[];
+  for (final categoryId in categoryIds) {
+    for (final product in products) {
+      if (product.categoryId != categoryId ||
+          except.contains(product.id) ||
+          (requireImages && product.imageKey.trim().isEmpty)) {
+        continue;
+      }
+      result.add(product);
+      if (result.length >= limit) return result;
+    }
+  }
+  return result;
+}
+
 /// «Birga tanovvul qiling»: qahvaga pirojniy, tortga ichimlik.
 ///
 /// Darrov olsa bo‘ladigan mahsulotlar oldin turadi (kofe yoniga 2 kun oldin

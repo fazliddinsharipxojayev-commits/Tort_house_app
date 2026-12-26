@@ -142,7 +142,7 @@ export async function createOrder(pool, payload) {
           latitude < 37 || latitude > 46 || longitude < 55 || longitude > 74) {
         throw new OrderError("BAD_LOCATION");
       }
-      const zones = Array.isArray(branch.delivery_zones) ? branch.delivery_zones : [];
+      const zones = deliveryZonesFor(settings, branch);
       if (zones.length) {
         const zone = zones.find((value) => value.id === payload.zone_id);
         if (!zone) throw new OrderError("BAD_ZONE");
@@ -152,7 +152,7 @@ export async function createOrder(pool, payload) {
         deliveryFee = Math.max(0, settingNumber(settings.delivery_fee, 15000));
       }
       const radius = settingNumber(settings.delivery_radius_km, 0);
-      if (radius > 0 && branch.latitude != null && branch.longitude != null &&
+      if (!zones.length && radius > 0 && branch.latitude != null && branch.longitude != null &&
           distanceKm(branch.latitude, branch.longitude, latitude, longitude) > radius) {
         throw new OrderError("TOO_FAR");
       }
@@ -232,6 +232,14 @@ export async function createOrder(pool, payload) {
   } finally {
     client.release();
   }
+}
+
+export function deliveryZonesFor(settings, branch) {
+  const configured = Array.isArray(settings.delivery_locations)
+    ? settings.delivery_locations
+    : [];
+  if (configured.length) return configured;
+  return Array.isArray(branch.delivery_zones) ? branch.delivery_zones : [];
 }
 
 export async function getOrders(pool, tokens) {

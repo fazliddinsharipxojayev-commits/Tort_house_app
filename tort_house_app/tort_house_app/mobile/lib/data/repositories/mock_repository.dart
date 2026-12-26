@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import '../models/bakery_models.dart';
 import 'repository.dart';
 
@@ -6,6 +8,9 @@ import 'repository.dart';
 class MockRepository implements Repository {
   static const _ingredients = 'un, sariyog\', tuxum, qaymoq, shakar';
   static const _allergens = 'gluten, sut';
+
+  @override
+  Stream<void> watchCatalogChanges() => const Stream<void>.empty();
 
   static const branches = <Branch>[
     Branch(
@@ -303,6 +308,7 @@ class MockRepository implements Repository {
     products: products,
     banners: banners,
     promos: promos,
+    settings: ShopSettings(cakeOrderCategoryIds: ['tort']),
   );
 
   final Map<String, BakeryOrder> _orders = {};

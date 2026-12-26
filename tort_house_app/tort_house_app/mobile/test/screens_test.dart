@@ -85,6 +85,35 @@ void main() {
     expect(find.text('41.07050, 71.81900'), findsOneWidget);
   });
 
+  testWidgets('saved addresses display the shared configured location', (
+    tester,
+  ) async {
+    final store = MemoryStore()
+      ..writeJson('addresses', [
+        {
+          'latitude': 41.0705,
+          'longitude': 71.819,
+          'label': 'Navro‘z ko‘chasi 5, Chortoq',
+          'zone_id': 'north-town',
+        },
+      ]);
+    await pumpApp(
+      tester,
+      path: '/addresses',
+      store: store,
+      settings: const ShopSettings(
+        deliveryLocations: [
+          DeliveryZone(id: 'north-town', name: 'North Town', fee: 18000),
+        ],
+      ),
+    );
+
+    expect(
+      find.text('North Town · Navro‘z ko‘chasi 5, Chortoq'),
+      findsOneWidget,
+    );
+  });
+
   testWidgets('loyalty card is absent from home, promotions, and profile', (
     tester,
   ) async {
