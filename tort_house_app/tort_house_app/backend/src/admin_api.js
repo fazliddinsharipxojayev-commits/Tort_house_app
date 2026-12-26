@@ -873,7 +873,8 @@ async function fetchOpenApiStock(pool, connection) {
       logOpenApiStockShape(rows);
       throw new CloposProblem("Clopos Open API qoldiq javobidagi mahsulot yoki miqdor noto‘g‘ri.");
     }
-    const rawId = row.product_id ?? row.product?.id ?? row.item_id ?? row.productId ?? row.id ?? row.sku;
+    if (row.deletedAt != null) continue;
+    const rawId = row.productId ?? row.product_id ?? row.product?.id ?? row.item_id ?? row.id ?? row.sku;
     if (rawId === null || rawId === undefined || (typeof rawId === "string" && !rawId.trim())) continue;
     const id = integer(rawId);
     const quantity = safeStockInteger(row.quantity);

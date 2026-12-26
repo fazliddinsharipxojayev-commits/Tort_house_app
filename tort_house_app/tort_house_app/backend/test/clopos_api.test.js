@@ -242,6 +242,17 @@ test("Clopos API sync encrypts credentials, imports menu, and updates stock", as
       ],
     },
     {
+      response: [
+        { id: 501, productId: 34, storageId: 1, quantity: 10, createdAt: "2026-12-26T12:00:00Z", updatedAt: "2026-12-26T12:00:00Z", deletedAt: null },
+        { id: 502, productId: 34, storageId: 2, quantity: 4, deletedAt: null },
+        { id: 503, productId: 34, storageId: 2, quantity: 90, deletedAt: "2026-12-26T12:30:00Z" },
+      ],
+      expected: [
+        { item_id: 34, quantity: 14 },
+        { item_id: 35, quantity: 0 },
+      ],
+    },
+    {
       response: {
         data: [
           { product_id: 34, quantity: "6", reserved: "2" },
