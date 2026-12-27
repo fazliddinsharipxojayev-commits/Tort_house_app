@@ -71,6 +71,11 @@ test("Clopos API sync encrypts credentials, imports menu, and updates stock", as
     }
     const url = new URL(request.url, "http://localhost");
     if (url.pathname === "/v1/menu/products") {
+      if (venueStatus === "denied") {
+        response.writeHead(403);
+        response.end(JSON.stringify({ error: "insufficient_scope" }));
+        return;
+      }
       assert.equal(request.headers["x-venue-id"], "1");
       assert.equal(request.headers.authorization, "Bearer open-test-token");
       assert.equal(url.searchParams.get("sort"), "id asc");
@@ -343,5 +348,17 @@ test("Clopos API sync encrypts credentials, imports menu, and updates stock", as
   assert.equal(enabled.branches[0].id, "test");
   venueStatus = null;
   assert.equal((await syncMenu()).ok, false);
+  assert.deepEqual(await saleState(), enabled);
+  venueStatus = "denied";
+  assert.equal((await syncMenu()).ok, false);
+  assert.deepEqual(await saleState(), enabled);
+  await pool.query(
+    `insert into settings (key, value) values
+       ('clopos_menu_fallback', '{"categories":{"cakes":["other"]}}')`,
+  );
+  assert.equal((await syncMenu()).ok, true);
+  assert.deepEqual(await saleState(), { brand: true, venue: false, in_stock: false, branches: [] });
+  venueStatus = true;
+  assert.equal((await syncMenu()).ok, true);
   assert.deepEqual(await saleState(), enabled);
 });

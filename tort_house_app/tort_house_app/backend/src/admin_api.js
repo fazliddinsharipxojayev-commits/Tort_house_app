@@ -817,7 +817,26 @@ async function syncCloposBranch(pool, branchId, withMenu) {
       const productRows = await clopos.all("products");
       const items = itemsOf(productRows, skipped);
       if (connection.open_api_installation_id) {
-        const statuses = await new CloposOpenApiClient(pool, connection).venueStatuses();
+        const statuses = await new CloposOpenApiClient(pool, connection).venueStatuses()
+          .catch(async (error) => {
+            if (!(error instanceof MenuScopeMissing)) throw error;
+            // Only restrict the last known menu. Never infer sales from inventory.
+            const { rows } = await pool.query(
+              `select s.item_id, s.active,
+                      coalesce(r.value->'products'->p.id,
+                               r.value->'categories'->p.category_id) as allowed
+               from clopos_stock s
+               join settings r on r.key = 'clopos_menu_fallback'
+               left join products p on p.clopos_id = s.item_id
+               where s.branch_id = $1`,
+              [branchId],
+            );
+            if (!rows.some(row => Array.isArray(row.allowed))) throw error;
+            console.warn(`Clopos menu.products:read missing for ${branchId}. Using saved branch restrictions.`);
+            return new Map(rows.map(row => [
+              row.item_id, row.active && (row.allowed == null || row.allowed.includes(branchId)),
+            ]));
+          });
         if (!items.some(item => statuses.has(item.id))) {
           throw new CloposProblem("Clopos filial menyusi mahsulotlar bilan mos kelmadi.");
         }
@@ -1222,7 +1241,7 @@ class CloposOpenApiClient extends CloposClient {
         );
         continue;
       }
-      throw new CloposProblem(openApiError(status, json, path));
+      throw openApiError(status, json, path);
     }
   }
 
@@ -1268,23 +1287,24 @@ class CloposOpenApiClient extends CloposClient {
 }
 
 class CloposProblem extends Error {}
+class MenuScopeMissing extends CloposProblem {}
 
 function openApiError(status, json, path) {
   const error = typeof json.error === "string" ? json.error : json.error?.code;
   if (error === "insufficient_scope" || /insufficient.scope/i.test(String(json.message ?? ""))) {
     if (path === "menu/products") {
-      return "Clopos Developer Portal’da menu.products:read ruxsatini qo‘shib, ilovani filialga qayta o‘rnating.";
+      return new MenuScopeMissing("Clopos Developer Portal’da menu.products:read ruxsatini qo‘shib, ilovani filialga qayta o‘rnating.");
     }
-    return "Clopos Open API ruxsati yetishmaydi. Developer Portal’da inventory.stock:read scope’ini qo‘shib, ilovani filialga qayta o‘rnating.";
+    return new CloposProblem("Clopos Open API ruxsati yetishmaydi. Developer Portal’da inventory.stock:read scope’ini qo‘shib, ilovani filialga qayta o‘rnating.");
   }
   if (error === "invalid_venue") {
-    return "Clopos Open API’da Venue ID ushbu installation uchun ruxsat etilmagan.";
+    return new CloposProblem("Clopos Open API’da Venue ID ushbu installation uchun ruxsat etilmagan.");
   }
   if (error === "forbidden") {
-    return "Clopos Open API installation faol emas yoki ilovaga tegishli emas.";
+    return new CloposProblem("Clopos Open API installation faol emas yoki ilovaga tegishli emas.");
   }
   const message = String(json.message ?? json.error_description ?? "").trim().slice(0, 180);
-  return `Clopos Open API xato qaytardi (${status})${message ? `: ${message}` : "."}`;
+  return new CloposProblem(`Clopos Open API xato qaytardi (${status})${message ? `: ${message}` : "."}`);
 }
 
 function integer(value) {
