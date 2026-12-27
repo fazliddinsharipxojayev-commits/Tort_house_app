@@ -159,6 +159,60 @@ test("catalog branch membership follows synced Clopos menus and keeps manual pro
   );
 });
 
+test("catalog omits inactive Clopos branch rows but preserves active zero-stock items", async (t) => {
+  const database = new PGlite();
+  await database.exec(schema);
+  const query = async (sql, params) => {
+    const result = await database.query(sql, params);
+    return { ...result, rowCount: result.rows.length };
+  };
+  t.after(() => database.close());
+
+  await query(
+    `insert into branches (id, name)
+     values ('chortoq', 'Chortoq'), ('yangiqorgon', 'Yangiqo‘rg‘on')`,
+  );
+  await query(
+    `insert into clopos_branches (branch_id, brand, client_id, venue_id)
+     values ('chortoq', 'brand', 'client', 1), ('yangiqorgon', 'brand', 'client', 2)`,
+  );
+  await query("insert into categories (id, name) values ('sushi', 'Sushi')");
+  const categories = JSON.stringify([{ id: 90, name: "Sushi" }]);
+  const menuItem = (active) => JSON.stringify([{
+    id: 901,
+    name: "Sushi roll",
+    category: 90,
+    price: 20000,
+    image: "https://images.example/sushi.jpg",
+    active,
+  }]);
+  await query("select store_clopos_menu($1, $2::jsonb, $3::jsonb)", [
+    "chortoq",
+    categories,
+    menuItem(true),
+  ]);
+  await query("select import_clopos_items()");
+  await query("select store_clopos_stock($1, $2::jsonb)", [
+    "chortoq",
+    JSON.stringify([{ id: 901, quantity: 0 }]),
+  ]);
+  await query("select store_clopos_menu($1, $2::jsonb, $3::jsonb)", [
+    "yangiqorgon",
+    categories,
+    menuItem(false),
+  ]);
+  await query("select store_clopos_stock($1, $2::jsonb)", [
+    "yangiqorgon",
+    JSON.stringify([{ id: 901, quantity: 0 }]),
+  ]);
+  await query("select apply_clopos()");
+
+  const catalog = (await query("select get_catalog() as catalog")).rows[0].catalog;
+  const sushi = catalog.products.find((product) => product.id === "clopos-901");
+  assert.deepEqual(sushi.branches.map((branch) => branch.id), ["chortoq"]);
+  assert.equal(sushi.branches[0].quantity, 0);
+});
+
 test("Clopos sync only maps to admin-created categories and imports matching products", async (t) => {
   const database = new PGlite();
   await database.exec(schema);

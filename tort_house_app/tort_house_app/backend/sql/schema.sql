@@ -302,7 +302,7 @@ as $$
             from clopos_stock stock
             left join product_branch_availability availability
               on availability.product_id = p.id and availability.branch_id = stock.branch_id
-            where stock.item_id = p.clopos_id
+            where stock.item_id = p.clopos_id and stock.active
           ), '[]'::jsonb)
           when not exists (
             select 1 from product_branch_availability availability
