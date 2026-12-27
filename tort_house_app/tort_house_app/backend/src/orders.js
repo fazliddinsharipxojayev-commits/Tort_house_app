@@ -69,6 +69,10 @@ export async function createOrder(pool, payload) {
        join categories c on c.id = p.category_id
        join product_branch_availability a on a.product_id = p.id
        where p.id = any($1::text[]) and a.branch_id = $2
+         and (p.clopos_id is null or exists (
+           select 1 from clopos_stock s
+           where s.item_id = p.clopos_id and s.branch_id = a.branch_id and s.active
+         ))
        for update of a`,
       [items.map((item) => item.product_id), branch.id],
     );

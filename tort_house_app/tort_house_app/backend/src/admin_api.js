@@ -816,6 +816,15 @@ async function syncCloposBranch(pool, branchId, withMenu) {
       const skipped = new Set(categories.filter((row) => /zakaz/i.test(row.name)).map((row) => row.id));
       const productRows = await clopos.all("products");
       const items = itemsOf(productRows, skipped);
+      if (connection.open_api_installation_id) {
+        const statuses = await new CloposOpenApiClient(pool, connection).venueStatuses();
+        if (!items.some(item => statuses.has(item.id))) {
+          throw new CloposProblem("Clopos filial menyusi mahsulotlar bilan mos kelmadi.");
+        }
+        // Keep brand metadata separate. A later venue must never disable a
+        // product globally, and inventory alone cannot add it to a menu.
+        for (const item of items) item.venue_active = statuses.get(item.id) === true;
+      }
       menu = { categories: categories.filter((row) => !skipped.has(row.id)), items };
     }
     const stock = connection.open_api_installation_id
@@ -835,6 +844,7 @@ async function syncCloposBranch(pool, branchId, withMenu) {
         await client.query("select import_clopos_items()");
       }
       const finishWithStockError = async (message) => {
+        if (menu) await client.query("select apply_clopos()");
         await client.query(
           "update clopos_branches set last_error = $2, error_at = now() where branch_id = $1",
           [branchId, message],
@@ -1212,8 +1222,30 @@ class CloposOpenApiClient extends CloposClient {
         );
         continue;
       }
-      throw new CloposProblem(openApiError(status, json));
+      throw new CloposProblem(openApiError(status, json, path));
     }
+  }
+
+  async venueStatuses() {
+    const statuses = new Map();
+    let total;
+    const invalid = () => new CloposProblem("Clopos filial menyusi to‘liq olinmadi. Eski menyu saqlandi.");
+    do {
+      const { data } = await this.get("menu/products", {
+        limit: 100, offset: statuses.size, sort: "id asc",
+      });
+      if (!Array.isArray(data?.items) || !data.items.length ||
+          !Number.isSafeInteger(data.total) || data.total < 1 || data.total > 100000 ||
+          (total !== undefined && total !== data.total)) throw invalid();
+      total = data.total;
+      for (const row of data.items) {
+        const id = stockProductId(row?.id);
+        if (!id || statuses.has(id) || typeof row.status !== "boolean") throw invalid();
+        statuses.set(id, row.status);
+      }
+    } while (statuses.size < total);
+    if (statuses.size !== total) throw invalid();
+    return statuses;
   }
 
   async allStock() {
@@ -1237,9 +1269,12 @@ class CloposOpenApiClient extends CloposClient {
 
 class CloposProblem extends Error {}
 
-function openApiError(status, json) {
+function openApiError(status, json, path) {
   const error = typeof json.error === "string" ? json.error : json.error?.code;
   if (error === "insufficient_scope" || /insufficient.scope/i.test(String(json.message ?? ""))) {
+    if (path === "menu/products") {
+      return "Clopos Developer Portal’da menu.products:read ruxsatini qo‘shib, ilovani filialga qayta o‘rnating.";
+    }
     return "Clopos Open API ruxsati yetishmaydi. Developer Portal’da inventory.stock:read scope’ini qo‘shib, ilovani filialga qayta o‘rnating.";
   }
   if (error === "invalid_venue") {

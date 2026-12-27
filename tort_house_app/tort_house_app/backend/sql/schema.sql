@@ -501,8 +501,8 @@ begin
     );
 
   insert into clopos_stock (branch_id, item_id, price, active)
-  select distinct on (row.id) target, row.id, row.price, row.active
-  from jsonb_to_recordset(items) as row(id integer, price integer, active boolean)
+  select distinct on (row.id) target, row.id, row.price, row.active and coalesce(row.venue_active, true)
+  from jsonb_to_recordset(items) as row(id integer, price integer, active boolean, venue_active boolean)
   on conflict (branch_id, item_id) do update
     set price = excluded.price, active = excluded.active;
 

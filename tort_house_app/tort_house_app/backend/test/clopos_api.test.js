@@ -45,6 +45,7 @@ test("Clopos API sync encrypts credentials, imports menu, and updates stock", as
   );
 
   let stockRows = [{ id: 34, quantity: 5 }];
+  let venueStatus = false;
   const openApiStockRows = [
     { id: 501, productId: 34, storageId: 1, quantity: 5, reserved: 2 },
     { id: 502, productId: 34, storageId: 2, quantity: 3, reserved: 1 },
@@ -69,6 +70,16 @@ test("Clopos API sync encrypts credentials, imports menu, and updates stock", as
       return;
     }
     const url = new URL(request.url, "http://localhost");
+    if (url.pathname === "/v1/menu/products") {
+      assert.equal(request.headers["x-venue-id"], "1");
+      assert.equal(request.headers.authorization, "Bearer open-test-token");
+      assert.equal(url.searchParams.get("sort"), "id asc");
+      const items = url.searchParams.get("offset") === "0"
+        ? [{ id: 12, status: true }]
+        : [{ id: 34, status: venueStatus }];
+      response.end(JSON.stringify({ data: { items, total: 2 } }));
+      return;
+    }
     if (url.pathname === "/v1/inventory/stock") {
       assert.equal(request.headers.authorization, "Bearer open-test-token");
       assert.equal(request.headers["x-installation-id"], "8400b1a2-1c3d-4e5f-9a8b-7c6d5e4f3a2b");
@@ -312,4 +323,25 @@ test("Clopos API sync encrypts credentials, imports menu, and updates stock", as
   assert.ok(parseWarnings.some((message) => message.includes('"index":2')));
   assert.ok(parseWarnings.some((message) => message.includes('"product_id":"invalid-id"')));
   assert.doesNotMatch(parseWarnings.join(" "), /sensitive-access-token|sensitive-secret/);
+
+  // The brand lists this cake and the venue has stock, but sales are disabled.
+  openApiStockResponse = { data: { items: openApiStockRows, total: 2 } };
+  const syncMenu = () => syncClopos(pool, { mode: "menu", branch: "test" });
+  const saleState = async () => (await pool.query(
+    `select i.active as brand, s.active as venue, a.in_stock,
+            (get_catalog()->'products'->0->'branches') as branches
+     from clopos_items i join clopos_stock s on s.item_id = i.id
+     join product_branch_availability a on a.branch_id = s.branch_id
+     where i.id = 34 and a.product_id = 'clopos-34'`,
+  )).rows[0];
+  assert.equal((await syncMenu()).ok, true);
+  assert.deepEqual(await saleState(), { brand: true, venue: false, in_stock: false, branches: [] });
+  venueStatus = true;
+  assert.equal((await syncMenu()).ok, true);
+  const enabled = await saleState();
+  assert.equal(enabled.in_stock, true);
+  assert.equal(enabled.branches[0].id, "test");
+  venueStatus = null;
+  assert.equal((await syncMenu()).ok, false);
+  assert.deepEqual(await saleState(), enabled);
 });
