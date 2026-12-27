@@ -117,6 +117,46 @@ test("catalog branch membership follows synced Clopos menus and keeps manual pro
     catalog.products.find((product) => product.id === "clopos-901").branches[0].quantity,
     0,
   );
+
+  await query(
+    `insert into clopos_items (id, name, category_id, price)
+     values (903, 'Old menu item 1', 91, 1000),
+            (904, 'Old menu item 2', 91, 1000),
+            (905, 'Old menu item 3', 91, 1000)`,
+  );
+  await query(
+    `insert into products (id, category_id, name, price, clopos_id)
+     values ('clopos-903', 'cakes', 'Old menu item 1', 1000, 903),
+            ('clopos-904', 'cakes', 'Old menu item 2', 1000, 904),
+            ('clopos-905', 'cakes', 'Old menu item 3', 1000, 905)`,
+  );
+  await query(
+    `insert into clopos_stock (branch_id, item_id, price, active)
+     values ('yangiqorgon', 903, 1000, true),
+            ('yangiqorgon', 904, 1000, true),
+            ('yangiqorgon', 905, 1000, true)`,
+  );
+  await query(
+    "select store_clopos_menu($1, $2::jsonb, $3::jsonb)",
+    [
+      "yangiqorgon",
+      JSON.stringify([{ id: 91, name: "Cakes" }]),
+      JSON.stringify([
+        { id: 902, name: "Cake", category: 91, price: 20000, image: "https://images.example/902.jpg", active: true },
+      ]),
+    ],
+  );
+  assert.deepEqual(
+    (await query("select item_id from clopos_stock where branch_id = 'yangiqorgon' order by item_id")).rows,
+    [{ item_id: 902 }],
+  );
+  const refreshed = (await query("select get_catalog() as catalog")).rows[0].catalog;
+  assert.deepEqual(
+    refreshed.products
+      .filter((product) => ["clopos-903", "clopos-904", "clopos-905"].includes(product.id))
+      .map((product) => [product.id, product.branches]),
+    [["clopos-903", []], ["clopos-904", []], ["clopos-905", []]],
+  );
 });
 
 test("Clopos sync only maps to admin-created categories and imports matching products", async (t) => {

@@ -19,7 +19,7 @@ import { asset } from "@/lib/asset";
 import { type Section, sections } from "@/lib/sections";
 
 // Increase by 0.1 for each admin update published to GitHub.
-const ADMIN_VERSION = "1.9";
+const ADMIN_VERSION = "2.0";
 
 const views: Record<Section, () => ReactNode> = {
   dashboard: () => <DashboardSection />,

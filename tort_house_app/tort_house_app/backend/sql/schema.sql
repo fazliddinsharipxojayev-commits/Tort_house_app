@@ -446,10 +446,9 @@ returns integer
 language plpgsql
 as $$
 declare
-  before_count integer := (select count(*) from clopos_stock where branch_id = target);
   item_count integer := jsonb_array_length(items);
 begin
-  if item_count = 0 or item_count < before_count / 2 then
+  if item_count = 0 then
     raise exception 'SHORT_MENU';
   end if;
 
