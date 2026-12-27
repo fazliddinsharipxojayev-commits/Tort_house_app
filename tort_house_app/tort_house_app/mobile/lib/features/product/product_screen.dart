@@ -44,7 +44,10 @@ class _ProductScreenState extends ConsumerState<ProductScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final product = ref.watch(allProductsProvider)[widget.productId];
+    final product = ref
+        .watch(productsProvider)
+        .where((item) => item.id == widget.productId)
+        .firstOrNull;
     if (product == null) {
       return Column(
         children: [

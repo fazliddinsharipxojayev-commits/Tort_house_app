@@ -139,18 +139,8 @@ final allProductsProvider = Provider<Map<String, Product>>((ref) {
   };
 });
 
-/// Menyu va qidiruvda filial qoldig‘idan qat’i nazar barcha katalog mahsulotlari ko‘rsatiladi.
-final browseProductsProvider = Provider<List<Product>>(
-  (ref) => ref.watch(allProductsProvider).values.toList(),
-);
-
-/// Admin katalogidagi barcha faol kategoriyalar ko‘rsatiladi.
-final browseCategoriesProvider = Provider<List<Category>>(
-  (ref) => ref.watch(categoriesProvider),
-);
-
-/// Faqat tanlangan filialda bor mahsulotlar. Filial tanlanmagan bo‘lsa, hammasi.
-final productsProvider = Provider<List<Product>>((ref) {
+/// Menyu va qidiruvda tanlangan filial assortimentidagi mahsulotlar ko‘rsatiladi.
+final browseProductsProvider = Provider<List<Product>>((ref) {
   final branchId = ref.watch(branchProvider.select((branch) => branch?.id));
   return [
     for (final product in ref.watch(allProductsProvider).values)
@@ -159,15 +149,25 @@ final productsProvider = Provider<List<Product>>((ref) {
 });
 
 /// Tanlangan filialda kamida bitta mahsuloti bor kategoriyalar.
-final visibleCategoriesProvider = Provider<List<Category>>((ref) {
+final browseCategoriesProvider = Provider<List<Category>>((ref) {
   final used = {
-    for (final product in ref.watch(productsProvider)) product.categoryId,
+    for (final product in ref.watch(browseProductsProvider)) product.categoryId,
   };
   return [
     for (final category in ref.watch(categoriesProvider))
       if (used.contains(category.id)) category,
   ];
 });
+
+/// Faqat tanlangan filialda bor mahsulotlar. Filial tanlanmagan bo‘lsa, hammasi.
+final productsProvider = Provider<List<Product>>(
+  (ref) => ref.watch(browseProductsProvider),
+);
+
+/// Tanlangan filialda kamida bitta mahsuloti bor kategoriyalar.
+final visibleCategoriesProvider = Provider<List<Category>>(
+  (ref) => ref.watch(browseCategoriesProvider),
+);
 
 // ------------------------------------------------------------------- filial
 

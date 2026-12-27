@@ -289,13 +289,35 @@ as $$
         'id', p.id, 'category_id', p.category_id, 'name', p.name, 'price', p.price,
         'image_url', p.image_url, 'description', p.description, 'tag', p.tag,
         'ingredients', p.ingredients, 'allergens', p.allergens,
-        'branches', coalesce((
-          select jsonb_agg(jsonb_build_object(
-            'id', a.branch_id, 'price', a.price_override, 'quantity', a.quantity
-          ))
-          from product_branch_availability a
-          where a.product_id = p.id and a.in_stock
-        ), '[]'::jsonb)
+        'branches', case
+          when p.clopos_id is not null then coalesce((
+            select jsonb_agg(jsonb_build_object(
+              'id', stock.branch_id,
+              'price', availability.price_override,
+              'quantity', case
+                when stock.active then coalesce(availability.quantity, stock.quantity)
+                else 0
+              end
+            ) order by stock.branch_id)
+            from clopos_stock stock
+            left join product_branch_availability availability
+              on availability.product_id = p.id and availability.branch_id = stock.branch_id
+            where stock.item_id = p.clopos_id
+          ), '[]'::jsonb)
+          when not exists (
+            select 1 from product_branch_availability availability
+            where availability.product_id = p.id
+          ) then null
+          else coalesce((
+            select jsonb_agg(jsonb_build_object(
+              'id', availability.branch_id,
+              'price', availability.price_override,
+              'quantity', availability.quantity
+            ) order by availability.branch_id)
+            from product_branch_availability availability
+            where availability.product_id = p.id and availability.in_stock
+          ), '[]'::jsonb)
+        end
       ) order by p.sort_order, p.name)
       from products p
       join categories c

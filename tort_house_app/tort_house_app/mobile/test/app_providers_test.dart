@@ -9,34 +9,55 @@ import 'package:tort_house/state/app_providers.dart';
 
 void main() {
   test(
-    'browsing includes all catalog products and categories regardless of branch stock',
+    'browsing is branch-specific but keeps zero-stock and unrestricted manual products',
     () {
-      const catalog = Catalog(
-        branches: [Branch(id: 'north', name: 'North')],
+      final catalog = Catalog(
+        branches: [
+          Branch(id: 'north', name: 'North'),
+          Branch(id: 'south', name: 'South'),
+        ],
         categories: [
           Category(id: 'desserts', name: 'Desserts', imageKey: ''),
           Category(id: 'drinks', name: 'Drinks', imageKey: ''),
+          Category(id: 'manual', name: 'Manual', imageKey: ''),
           Category(id: 'empty', name: 'Empty category', imageKey: ''),
         ],
         products: [
           Product(
-            id: 'available',
+            id: 'chortoq-item',
             categoryId: 'desserts',
-            name: 'Available pastry',
+            name: 'Chortoq pastry',
             price: 20000,
             imageKey: '',
             description: '',
             branchPrices: {'north': null},
           ),
           Product(
-            id: 'sold-out',
+            id: 'other-branch-item',
             categoryId: 'drinks',
-            name: 'Sold out pastry',
+            name: 'South drink',
             price: 18000,
             imageKey: '',
             description: '',
-            branchPrices: {},
+            branchPrices: {'south': null},
           ),
+          Product(
+            id: 'zero-stock-item',
+            categoryId: 'drinks',
+            name: 'Zero stock drink',
+            price: 16000,
+            imageKey: '',
+            description: '',
+            branchPrices: {'north': null},
+            branchStock: {'north': 0},
+          ),
+          Product.fromJson({
+            'id': 'manual-global',
+            'category_id': 'manual',
+            'name': 'Manual product',
+            'price': 14000,
+            'branches': null,
+          }),
         ],
         banners: [],
         promos: [],
@@ -52,14 +73,16 @@ void main() {
 
       expect(
         container.read(browseProductsProvider).map((product) => product.id),
-        ['available', 'sold-out'],
+        ['chortoq-item', 'zero-stock-item', 'manual-global'],
       );
       expect(
         container.read(browseCategoriesProvider).map((category) => category.id),
-        ['desserts', 'drinks', 'empty'],
+        ['desserts', 'drinks', 'manual'],
       );
       expect(container.read(productsProvider).map((product) => product.id), [
-        'available',
+        'chortoq-item',
+        'zero-stock-item',
+        'manual-global',
       ]);
     },
   );

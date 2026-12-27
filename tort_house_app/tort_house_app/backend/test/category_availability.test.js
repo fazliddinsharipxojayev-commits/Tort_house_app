@@ -26,6 +26,99 @@ test("customer catalog hides legacy generated categories and their products", as
   assert.deepEqual(catalog.products.map((product) => product.id), ["manual-product"]);
 });
 
+test("catalog branch membership follows synced Clopos menus and keeps manual products scoped correctly", async (t) => {
+  const database = new PGlite();
+  await database.exec(schema);
+  const query = async (sql, params) => {
+    const result = await database.query(sql, params);
+    return { ...result, rowCount: result.rows.length };
+  };
+  t.after(() => database.close());
+
+  await query(
+    `insert into branches (id, name)
+     values ('chortoq', 'Chortoq'), ('yangiqorgon', 'Yangiqo‘rg‘on'), ('uchqorgon', 'Uchqo‘rg‘on')`,
+  );
+  await query(
+    `insert into clopos_branches (branch_id, brand, client_id, venue_id)
+     values ('chortoq', 'brand', 'client', 1),
+            ('yangiqorgon', 'brand', 'client', 2),
+            ('uchqorgon', 'brand', 'client', 3)`,
+  );
+  await query(
+    `insert into categories (id, name, image_key)
+     values ('sushi', 'Sushi', 'sushi-image'), ('cakes', 'Cakes', 'cake-image')`,
+  );
+  await query(
+    `insert into clopos_categories (id, name, app_category_id)
+     values (90, 'Sushi', 'sushi'), (91, 'Cakes', 'cakes')`,
+  );
+
+  const menu = async (branch, rows) => query(
+    "select store_clopos_menu($1, $2::jsonb, $3::jsonb)",
+    [
+      branch,
+      JSON.stringify([...new Set(rows.map((row) => row.category))].map((id) => ({
+        id,
+        name: id === 90 ? "Sushi" : "Cakes",
+      }))),
+      JSON.stringify(rows.map((row) => ({
+        id: row.id,
+        name: row.name,
+        category: row.category,
+        price: 20000,
+        image: `https://images.example/${row.id}.jpg`,
+        active: true,
+      }))),
+    ],
+  );
+  await menu("chortoq", [
+    { id: 901, name: "Sushi roll", category: 90 },
+    { id: 902, name: "Cake", category: 91 },
+  ]);
+  await menu("yangiqorgon", [{ id: 902, name: "Cake", category: 91 }]);
+  await menu("uchqorgon", [{ id: 902, name: "Cake", category: 91 }]);
+  await query("select import_clopos_items()");
+  for (const [branch, quantity] of [
+    ["chortoq", 0],
+    ["yangiqorgon", 4],
+    ["uchqorgon", 3],
+  ]) {
+    const items = branch === "chortoq"
+      ? [{ id: 901, quantity }, { id: 902, quantity: 2 }]
+      : [{ id: 902, quantity }];
+    await query("select store_clopos_stock($1, $2::jsonb)", [branch, JSON.stringify(items)]);
+  }
+  await query("select apply_clopos()");
+
+  await query(
+    `insert into products (id, category_id, name, price)
+     values ('manual-global', 'cakes', 'Manual global', 10000),
+            ('manual-local', 'cakes', 'Manual local', 12000)`,
+  );
+  await query(
+    `insert into product_branch_availability (product_id, branch_id, in_stock)
+     values ('manual-local', 'chortoq', true),
+            ('manual-local', 'yangiqorgon', false)`,
+  );
+
+  const catalog = (await query("select get_catalog() as catalog")).rows[0].catalog;
+  const branchIds = Object.fromEntries(catalog.products.map((product) => [
+    product.id,
+    product.branches?.map((branch) => branch.id).sort() ?? null,
+  ]));
+  assert.deepEqual(branchIds, {
+    "clopos-901": ["chortoq"],
+    "clopos-902": ["chortoq", "uchqorgon", "yangiqorgon"],
+    "manual-global": null,
+    "manual-local": ["chortoq"],
+  });
+  assert.equal(
+    catalog.products.find((product) => product.id === "clopos-901").branches[0].quantity,
+    0,
+  );
+});
+
 test("Clopos sync only maps to admin-created categories and imports matching products", async (t) => {
   const database = new PGlite();
   await database.exec(schema);

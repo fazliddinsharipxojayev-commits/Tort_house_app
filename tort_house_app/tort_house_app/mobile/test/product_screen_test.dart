@@ -10,7 +10,7 @@ import 'package:tort_house/widgets/qty_control.dart';
 
 void main() {
   testWidgets(
-    'configured recommendations include products unavailable at the selected branch',
+    'configured recommendations include zero-stock products in the selected branch',
     (tester) async {
       tester.view.devicePixelRatio = 1;
       tester.view.physicalSize = const Size(390, 844);
@@ -39,7 +39,8 @@ void main() {
             price: 12000,
             imageKey: '',
             description: '',
-            branchPrices: {},
+            branchPrices: {'north': null},
+            branchStock: {'north': 0},
           ),
         ],
         banners: [],

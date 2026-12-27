@@ -198,10 +198,14 @@ class Product {
     tag: _string(json['tag']).trim().isEmpty ? null : _string(json['tag']),
     allergens: _string(json['allergens']),
     ingredients: _string(json['ingredients']),
-    branchPrices: {
-      for (final row in _maps(json['branches']))
-        _string(row['id']): row['price'] is num ? _int(row['price']) : null,
-    },
+    branchPrices: json['branches'] == null
+        ? null
+        : {
+            for (final row in _maps(json['branches']))
+              _string(row['id']): row['price'] is num
+                  ? _int(row['price'])
+                  : null,
+          },
     branchStock: {
       for (final row in _maps(json['branches']))
         if (row['quantity'] is num) _string(row['id']): _int(row['quantity']),

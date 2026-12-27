@@ -16,7 +16,7 @@ class CategoryScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final category = ref
-        .watch(categoriesProvider)
+        .watch(browseCategoriesProvider)
         .where((item) => item.id == categoryId)
         .firstOrNull;
     final branch = ref.watch(branchProvider);
