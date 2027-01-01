@@ -10,7 +10,7 @@ import { hashPassword, signToken } from "../src/security.js";
 
 const schema = await readFile(new URL("../sql/schema.sql", import.meta.url), "utf8");
 
-test("admin settings upsert accepts JSON string values, including empty text", async (t) => {
+async function adminFixture(t) {
   const database = new PGlite();
   await database.exec(schema);
   const query = async (sql, params) => {
@@ -50,6 +50,66 @@ test("admin settings upsert accepts JSON string values, including empty text", a
     await database.close();
   });
 
+  return { pool, server, account };
+}
+
+test("branch switches preserve child choices, survive sync, and isolate new branches", async (t) => {
+  const { pool, server, account } = await adminFixture(t);
+  const rpc = async (name, args) => {
+    const response = await fetch(`http://127.0.0.1:${server.address().port}/v1/admin/rpc/${name}`, {
+      method: "POST",
+      headers: { authorization: `Bearer ${signToken(account, process.env.JWT_SECRET)}`, "content-type": "application/json" },
+      body: JSON.stringify(args),
+    });
+    const data = await response.json();
+    assert.equal(response.status, 200, JSON.stringify(data));
+    return data;
+  };
+  const set = (kind, id, enabled, branch_id = "east") => rpc("set_branch_menu", { kind, id, enabled, branch_id });
+  const menu = (branch_id) => rpc("branch_menu", { branch_id });
+  const ids = async (id) => {
+    const catalog = (await pool.query("select get_catalog() as data")).rows[0].data;
+    return catalog.products.find(p => p.id === id).branches?.map(b => b.id) ?? null;
+  };
+  await pool.query("insert into branches(id,name) values ('east','East'),('west','West')");
+  await pool.query("insert into categories(id,name) values ('cakes','Cakes'),('empty','Empty')");
+  await pool.query("insert into products(id,category_id,name,price) values ('one','cakes','One',100),('two','cakes','Two',200)");
+  assert.equal((await menu("east"))[1].products.length, 0);
+  await set("product", "one", false);
+  assert.deepEqual(await ids("one"), ["west"]);
+  await set("category", "cakes", false);
+  await set("category", "cakes", false, "west");
+  assert.deepEqual(await ids("one"), []);
+  assert.deepEqual(await ids("two"), []);
+  await set("category", "cakes", true, "west");
+  await pool.query("insert into products(id,category_id,name,price) values ('new','cakes','New',100)");
+  assert.deepEqual(await ids("new"), ["west"]);
+  assert.equal((await menu("east"))[0].enabled, false);
+  assert.equal((await menu("west"))[0].enabled, true);
+  await pool.query("insert into branches(id,name) values ('uychi','Uychi')");
+  assert.equal((await menu("uychi"))[0].products.length, 3);
+  await set("category", "cakes", true);
+  assert.deepEqual(await ids("one"), ["uychi", "west"]);
+  assert.equal(await ids("two"), null);
+  await set("product", "one", true);
+  assert.equal(await ids("one"), null);
+  await pool.query("insert into clopos_items(id,name,price) values(101,'Two',200)");
+  await pool.query("update products set clopos_id=101 where id='two'");
+  await pool.query("insert into clopos_branches(branch_id,brand,client_id,venue_id,stock_at,menu_at) values ('west','test','test',1,now(),now())");
+  await pool.query("insert into clopos_stock(branch_id,item_id,price,active) values('west',101,200,true)");
+  await set("product", "two", false, "west");
+  await set("product", "two", true);
+  await pool.query("select apply_clopos()");
+  assert.deepEqual(await ids("two"), ["east"]);
+  const products = (await menu("east"))[0].products;
+  assert.equal(products.find(p => p.id === "two").quantity, 0);
+  assert.equal((await menu("west"))[0].products.find(p => p.id === "two").enabled, false);
+  await pool.query("delete from products where id='two'");
+  assert.equal((await pool.query("select * from branch_product_visibility where product_id='two'")).rowCount, 0);
+});
+
+test("admin settings upsert accepts JSON string values, including empty text", async (t) => {
+  const { server, account } = await adminFixture(t);
   const response = await fetch(
     `http://127.0.0.1:${server.address().port}/v1/admin/data/settings?on_conflict=key`,
     {

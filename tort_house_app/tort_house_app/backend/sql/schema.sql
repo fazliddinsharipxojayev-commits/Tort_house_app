@@ -260,6 +260,41 @@ create trigger orders_keep_was_ready
 before update on orders
 for each row execute function keep_order_was_ready();
 
+-- Local menu choices are independent of the inventory rebuilt by Clopos.
+create table if not exists branch_hidden_categories (
+  branch_id text not null references branches(id) on delete cascade,
+  category_id text not null references categories(id) on delete cascade,
+  primary key (branch_id, category_id)
+);
+
+create table if not exists branch_product_visibility (
+  branch_id text not null references branches(id) on delete cascade,
+  product_id text not null references products(id) on delete cascade,
+  visible boolean not null,
+  primary key (branch_id, product_id)
+);
+
+create or replace view branch_menu_products as
+select b.id as branch_id, p.id as product_id, p.category_id,
+       hidden.category_id is null as category_enabled,
+       coalesce(choice.visible, case
+         when p.clopos_id is not null then coalesce(s.active, false)
+         else coalesce(a.in_stock, not exists (
+           select 1 from product_branch_availability any_branch where any_branch.product_id = p.id
+         ))
+       end) as product_enabled,
+       a.price_override,
+       case
+         when p.clopos_id is not null and not coalesce(s.active, false) then 0
+         when p.clopos_id is null and a.in_stock is false then 0
+         else coalesce(a.quantity, s.quantity)
+       end as quantity
+from branches b cross join products p
+left join branch_hidden_categories hidden on hidden.branch_id = b.id and hidden.category_id = p.category_id
+left join branch_product_visibility choice on choice.branch_id = b.id and choice.product_id = p.id
+left join product_branch_availability a on a.branch_id = b.id and a.product_id = p.id
+left join clopos_stock s on s.branch_id = b.id and s.item_id = p.clopos_id;
+
 create or replace function get_catalog()
 returns jsonb
 language sql
@@ -290,32 +325,19 @@ as $$
         'image_url', p.image_url, 'description', p.description, 'tag', p.tag,
         'ingredients', p.ingredients, 'allergens', p.allergens,
         'branches', case
-          when p.clopos_id is not null then coalesce((
-            select jsonb_agg(jsonb_build_object(
-              'id', stock.branch_id,
-              'price', availability.price_override,
-              'quantity', case
-                when stock.active then coalesce(availability.quantity, stock.quantity)
-                else 0
-              end
-            ) order by stock.branch_id)
-            from clopos_stock stock
-            left join product_branch_availability availability
-              on availability.product_id = p.id and availability.branch_id = stock.branch_id
-            where stock.item_id = p.clopos_id and stock.active
-          ), '[]'::jsonb)
-          when not exists (
-            select 1 from product_branch_availability availability
-            where availability.product_id = p.id
-          ) then null
+          when p.clopos_id is null
+            and not exists (select 1 from product_branch_availability a where a.product_id = p.id)
+            and not exists (select 1 from branch_hidden_categories h where h.category_id = p.category_id)
+            and not exists (select 1 from branch_product_visibility v where v.product_id = p.id and not v.visible)
+          then null
           else coalesce((
             select jsonb_agg(jsonb_build_object(
               'id', availability.branch_id,
               'price', availability.price_override,
               'quantity', availability.quantity
             ) order by availability.branch_id)
-            from product_branch_availability availability
-            where availability.product_id = p.id and availability.in_stock
+            from branch_menu_products availability
+            where availability.product_id = p.id and availability.category_enabled and availability.product_enabled
           ), '[]'::jsonb)
         end
       ) order by p.sort_order, p.name)

@@ -75,6 +75,12 @@ test("orders accept a two-hour-ahead slot, reserve stock, and are idempotent", a
     expected_total: 100000,
   };
 
+  await pool.query("insert into branch_hidden_categories values ('test','cakes')");
+  await assert.rejects(createOrder(pool, payload), { code: "ITEM_UNAVAILABLE" });
+  await pool.query("delete from branch_hidden_categories where branch_id='test'");
+  await pool.query("insert into branch_product_visibility values ('test','cake-1',false)");
+  await assert.rejects(createOrder(pool, payload), { code: "ITEM_UNAVAILABLE" });
+  await pool.query("update branch_product_visibility set visible=true where branch_id='test'");
   const first = await createOrder(pool, payload);
   const retry = await createOrder(pool, payload);
   assert.equal(first.number, retry.number);

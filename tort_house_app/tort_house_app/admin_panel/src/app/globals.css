@@ -113,6 +113,33 @@ fieldset { min-width: 0; margin: 0; padding: 0; border: 0; }
 .tab .nav-count { margin: 0 -6px 0 0; background: var(--gold); }
 .search { max-width: 280px; }
 
+.branch-menu { margin-top: 32px; }
+.branch-choices { display: flex; gap: 8px; overflow-x: auto; padding: 4px 3px 10px; }
+.branch-choices .tab { flex: none; border: 1px solid var(--line); }
+.branch-choices .tab.active { border-color: var(--burgundy); }
+.menu-summary { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; margin: 8px 0 4px; }
+.menu-summary [role=status] { color: var(--green); font-size: 13px; font-weight: 700; }
+.menu-note { margin-bottom: 14px; }
+.menu-group + .menu-group, .menu-children .menu-line { border-top: 1px solid var(--line); }
+.menu-line { display: flex; align-items: center; gap: 14px; min-height: 58px; padding: 6px 18px; }
+.menu-disclosure { flex: 1; display: flex; align-items: center; gap: 10px; min-width: 0; min-height: 46px; font-weight: 800; }
+.menu-disclosure:disabled { opacity: 1; }
+.menu-disclosure svg { color: var(--burgundy); flex: none; }
+.menu-disclosure span, .menu-product { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.menu-line small { color: var(--muted); font-size: 13px; font-weight: 600; }
+.menu-disclosure small { border-radius: 10px; padding: 3px 9px; background: var(--cream); max-width: 45%; }
+.menu-children { background: #fffaf3; }
+.menu-children .menu-line { padding-left: 46px; min-height: 52px; }
+.menu-product small { display: block; }
+.menu-stock { text-align: right; }
+@media (max-width: 600px) {
+  .branch-menu .search { max-width: none; }
+  .menu-line { padding: 6px 12px; gap: 8px; }
+  .menu-children .menu-line { padding-left: 26px; }
+  .menu-disclosure { gap: 6px; }
+  .menu-line small { font-size: 12px; }
+}
+
 .alert { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 14px 0; padding: 12px 14px; border-radius: 10px; background: #fde9e2; color: #7c1d12; font-weight: 600; text-align: left; }
 .empty { padding: 48px 20px; text-align: center; color: var(--muted); }
 .empty b { color: var(--ink); font-size: 17px; }

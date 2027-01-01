@@ -12,6 +12,7 @@ import {
   saveOrder,
 } from "@/lib/admin";
 import { db } from "@/lib/db";
+import { BranchMenu } from "@/components/branch-menu";
 import { ZonesEditor, zonesText } from "@/components/zones-editor";
 import { MapPicker, type Point, openedFromDisk } from "@/components/map-picker";
 import {
@@ -86,6 +87,7 @@ export function BranchesSection() {
                 </li>
               ))}
             </ul>
+            {rows.length > 0 && <BranchMenu branches={rows} />}
             {pricing && (
               <ZonesEditor
                 branch={pricing}

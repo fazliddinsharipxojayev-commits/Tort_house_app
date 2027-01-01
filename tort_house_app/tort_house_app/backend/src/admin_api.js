@@ -245,7 +245,7 @@ export function createAdminRouter(pool) {
   router.post("/rpc/:name", async (request, response, next) => {
     try {
       const result = await runAdminRpc(pool, request.params.name, request.body ?? {}, request.admin);
-      publishCatalogChanged();
+      if (request.params.name !== "branch_menu") publishCatalogChanged();
       response.json(result);
     } catch (error) {
       next(error);
@@ -514,6 +514,45 @@ async function addRelations(pool, table, rows, selection) {
 }
 
 async function runAdminRpc(pool, name, args, admin) {
+  if (name === "branch_menu") {
+    const { rows } = await pool.query(
+      `select c.id, c.name, c.active, h.category_id is null as enabled,
+              coalesce(jsonb_agg(jsonb_build_object(
+                'id', p.id, 'name', p.name, 'active', p.active,
+                'enabled', m.product_enabled, 'quantity', m.quantity
+              ) order by p.sort_order, p.name, p.id) filter (where p.id is not null), '[]') as products
+       from categories c
+       join branches b on b.id = $1
+       left join branch_hidden_categories h on h.branch_id = b.id and h.category_id = c.id
+       left join products p on p.category_id = c.id
+       left join branch_menu_products m on m.branch_id = b.id and m.product_id = p.id
+       where c.id not like 'clopos-category-%'
+       group by c.id, c.name, c.active, c.sort_order, h.category_id
+       order by c.sort_order, c.name, c.id`,
+      [args.branch_id],
+    );
+    return rows;
+  }
+  if (name === "set_branch_menu") {
+    const { branch_id, kind, id, enabled } = args;
+    if (typeof branch_id !== "string" || !branch_id || typeof id !== "string" || !id ||
+        typeof enabled !== "boolean" || !["category", "product"].includes(kind)) {
+      throw Object.assign(new Error("Invalid branch menu selection"), { code: "22023" });
+    }
+    if (kind === "category") {
+      await pool.query(enabled
+        ? "delete from branch_hidden_categories where branch_id = $1 and category_id = $2"
+        : "insert into branch_hidden_categories (branch_id, category_id) values ($1,$2) on conflict do nothing",
+      [branch_id, id]);
+    } else {
+      await pool.query(
+        `insert into branch_product_visibility (branch_id,product_id,visible) values ($1,$2,$3)
+         on conflict (branch_id,product_id) do update set visible = excluded.visible`,
+        [branch_id, id, enabled],
+      );
+    }
+    return { enabled };
+  }
   if (name === "set_product_branches") {
     const client = await pool.connect();
     try {
