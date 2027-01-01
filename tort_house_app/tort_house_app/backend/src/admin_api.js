@@ -817,26 +817,7 @@ async function syncCloposBranch(pool, branchId, withMenu) {
       const productRows = await clopos.all("products");
       const items = itemsOf(productRows, skipped);
       if (connection.open_api_installation_id) {
-        const statuses = await new CloposOpenApiClient(pool, connection).venueStatuses()
-          .catch(async (error) => {
-            if (!(error instanceof MenuScopeMissing)) throw error;
-            // Only restrict the last known menu. Never infer sales from inventory.
-            const { rows } = await pool.query(
-              `select s.item_id, s.active,
-                      coalesce(r.value->'products'->p.id,
-                               r.value->'categories'->p.category_id) as allowed
-               from clopos_stock s
-               join settings r on r.key = 'clopos_menu_fallback'
-               left join products p on p.clopos_id = s.item_id
-               where s.branch_id = $1`,
-              [branchId],
-            );
-            if (!rows.some(row => Array.isArray(row.allowed))) throw error;
-            console.warn(`Clopos menu.products:read missing for ${branchId}. Using saved branch restrictions.`);
-            return new Map(rows.map(row => [
-              row.item_id, row.active && (row.allowed == null || row.allowed.includes(branchId)),
-            ]));
-          });
+        const statuses = await new CloposOpenApiClient(pool, connection).venueStatuses();
         if (!items.some(item => statuses.has(item.id))) {
           throw new CloposProblem("Clopos filial menyusi mahsulotlar bilan mos kelmadi.");
         }
@@ -861,6 +842,10 @@ async function syncCloposBranch(pool, branchId, withMenu) {
           JSON.stringify(menu.items),
         ]);
         await client.query("select import_clopos_items()");
+      }
+      // Include newly enabled items on the same sync, even without inventory rows.
+      if (connection.open_api_installation_id) {
+        await addMissingCountedItems(client, branchId, stock);
       }
       const finishWithStockError = async (message) => {
         if (menu) await client.query("select apply_clopos()");
@@ -1008,18 +993,22 @@ async function fetchOpenApiStock(pool, connection) {
     stock.set(id, (stock.get(id) ?? 0) + quantity - reserved);
   }
 
-  const countedItems = await pool.query(
+  return [...stock].map(([id, quantity]) => ({ id, quantity: Math.max(0, quantity) }));
+}
+
+async function addMissingCountedItems(client, branchId, stock) {
+  const present = new Set(stock.map(item => item.id));
+  const countedItems = await client.query(
     `select stock.item_id
      from clopos_stock stock
      left join clopos_items item on item.id = stock.item_id
      left join clopos_categories category on category.id = item.category_id
      where stock.branch_id = $1 and stock.active and coalesce(category.counted, true)`,
-    [connection.branch],
+    [branchId],
   );
   for (const row of countedItems.rows) {
-    if (!stock.has(row.item_id)) stock.set(row.item_id, 0);
+    if (!present.has(row.item_id)) stock.push({ id: row.item_id, quantity: 0 });
   }
-  return [...stock].map(([id, quantity]) => ({ id, quantity: Math.max(0, quantity) }));
 }
 
 class CloposClient {
@@ -1287,13 +1276,12 @@ class CloposOpenApiClient extends CloposClient {
 }
 
 class CloposProblem extends Error {}
-class MenuScopeMissing extends CloposProblem {}
 
 function openApiError(status, json, path) {
   const error = typeof json.error === "string" ? json.error : json.error?.code;
   if (error === "insufficient_scope" || /insufficient.scope/i.test(String(json.message ?? ""))) {
     if (path === "menu/products") {
-      return new MenuScopeMissing("Clopos Developer Portal’da menu.products:read ruxsatini qo‘shib, ilovani filialga qayta o‘rnating.");
+      return new CloposProblem("Clopos filial menyusi uchun menu.products:read ruxsati kerak. Oxirgi saqlangan menyu ko‘rsatilmoqda.");
     }
     return new CloposProblem("Clopos Open API ruxsati yetishmaydi. Developer Portal’da inventory.stock:read scope’ini qo‘shib, ilovani filialga qayta o‘rnating.");
   }

@@ -9,6 +9,71 @@ import { encryptSecret } from "../src/security.js";
 
 const schema = await readFile(new URL("../sql/schema.sql", import.meta.url), "utf8");
 
+test("three venues independently switch sushi and individual cakes on and off", async (t) => {
+  const db = new PGlite();
+  t.after(() => db.close());
+  await db.exec(schema);
+  const query = db.query.bind(db);
+  const pool = { query, connect: async () => ({ query, release() {} }) };
+  const key = Buffer.alloc(32, 8).toString("base64");
+  const secret = encryptSecret("fixture", key);
+  for (const [id, venue] of [["chortoq", 2], ["yangi", 3], ["uch", 4]]) {
+    await query("insert into branches(id,name,opens_at,closes_at) values ($1,$1,'00:00','23:59')", [id]);
+    await query(`insert into clopos_branches(branch_id,brand,client_id,venue_id,open_api_client_id,open_api_installation_id)
+      values ($1,'test','fixture',$2,'test','installation')`, [id, venue]);
+    await query(`insert into clopos_secrets(branch_id,encrypted_secret,iv,auth_tag,open_api_encrypted_secret,open_api_iv,open_api_auth_tag)
+      values ($1,$2,$3,$4,$2,$3,$4)`, [id, secret.encrypted, secret.iv, secret.authTag]);
+  }
+  await db.exec(`insert into categories(id,name,image_key) values ('sushi','Sushi','roll'),('cakes','Cakes','cake')`);
+  const products = ["Roll", "Honey cake", "Berry cake"].map((name, index) => ({
+    id: index + 1, name, category_id: index ? 20 : 10, price: 12000,
+    type: "DISH", image: "https://example.com/image.jpg",
+  }));
+  const enabled = { 2: [1, 2], 3: [2, 3], 4: [3] };
+  const server = createServer((req, res) => {
+    const path = new URL(req.url, "http://localhost").pathname;
+    const venue = req.headers["x-venue-id"];
+    const send = payload => res.end(JSON.stringify(payload));
+    if (path === "/auth") return send({ token: "legacy", success: true, expires_in: 3600 });
+    if (path === "/oauth/token") return send({ access_token: "fixture", expires_in: 3600 });
+    if (path === "/products") return send({ data: products, total: products.length });
+    if (path === "/categories") return send({ data: [{ id: 10, name: "Sushi" }, { id: 20, name: "Cakes" }], total: 2 });
+    if (path === "/v1/menu/products") {
+      const items = products.map(({ id }) => ({ id, status: enabled[venue].includes(id) }));
+      return send({ data: { items, total: items.length } });
+    }
+    if (path === "/v1/inventory/stock") {
+      // Same inventory everywhere. Berry cake is sold out wherever listed.
+      return send({ data: { items: [{ productId: 1, quantity: 5 }, { productId: 2, quantity: 2 }], total: 2 } });
+    }
+    res.writeHead(404).end();
+  });
+  server.listen(0, "127.0.0.1");
+  await once(server, "listening");
+  t.after(() => server.close());
+  const base = `http://127.0.0.1:${server.address().port}`;
+  for (const [name, value] of Object.entries({ CLOPOS_API: base, CLOPOS_OPEN_API: base, CLOPOS_ENCRYPTION_KEY: key })) {
+    const old = process.env[name];
+    process.env[name] = value;
+    t.after(() => { if (old === undefined) delete process.env[name]; else process.env[name] = old; });
+  }
+  async function menus() {
+    const result = await syncClopos(pool, { mode: "menu" });
+    assert.equal(result.ok, true, JSON.stringify(result));
+    const { catalog } = (await query("select get_catalog() as catalog")).rows[0];
+    return Object.fromEntries(catalog.products.map(p => [p.name, p.branches.map(b => b.id)]));
+  }
+  assert.deepEqual(await menus(), {
+    Roll: ["chortoq"], "Honey cake": ["chortoq", "yangi"], "Berry cake": ["uch", "yangi"],
+  });
+  enabled[2] = [3];
+  enabled[3] = [1, 2];
+  enabled[4] = [1, 3];
+  assert.deepEqual(await menus(), {
+    Roll: ["uch", "yangi"], "Honey cake": ["yangi"], "Berry cake": ["chortoq", "uch"],
+  });
+});
+
 test("Clopos API sync encrypts credentials, imports menu, and updates stock", async (t) => {
   const database = new PGlite();
   await database.exec(schema);
@@ -352,12 +417,6 @@ test("Clopos API sync encrypts credentials, imports menu, and updates stock", as
   venueStatus = "denied";
   assert.equal((await syncMenu()).ok, false);
   assert.deepEqual(await saleState(), enabled);
-  await pool.query(
-    `insert into settings (key, value) values
-       ('clopos_menu_fallback', '{"categories":{"cakes":["other"]}}')`,
-  );
-  assert.equal((await syncMenu()).ok, true);
-  assert.deepEqual(await saleState(), { brand: true, venue: false, in_stock: false, branches: [] });
   venueStatus = true;
   assert.equal((await syncMenu()).ok, true);
   assert.deepEqual(await saleState(), enabled);
