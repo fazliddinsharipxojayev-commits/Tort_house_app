@@ -1230,7 +1230,23 @@ class CloposOpenApiClient extends CloposClient {
         );
         continue;
       }
-      throw openApiError(status, json, path);
+      const problem = openApiError(status, json, path);
+      if (path === "menu/products" && problem instanceof MenuPermissionError) {
+        // Check the actual installation grant. Never return raw auth responses.
+        const identity = await this.get("whoami", {}).catch(() => null);
+        const grant = identity?.data ?? identity;
+        const scopes = grant?.scopes;
+        const venues = grant?.venues;
+        const required = String(json.message ?? json.error?.message ?? "")
+          .match(/[a-z]+\.[a-z.-]+:read/g) ?? [];
+        const reason = Array.isArray(scopes) && scopes.includes("menu.products:read")
+          ? "Clopos menu.products:read ruxsatini tasdiqladi, lekin menyu so‘rovini rad etdi."
+          : problem.message;
+        const count = Array.isArray(scopes) ? scopes.length : "?";
+        const venue = Array.isArray(venues) ? venues.includes(this.connection.venue_id) : "?";
+        throw new CloposProblem(`${reason} (HTTP ${status}, scopes=${count}, venue=${venue}, required=${required.join(",")})`);
+      }
+      throw problem;
     }
   }
 
@@ -1276,12 +1292,13 @@ class CloposOpenApiClient extends CloposClient {
 }
 
 class CloposProblem extends Error {}
+class MenuPermissionError extends CloposProblem {}
 
 function openApiError(status, json, path) {
   const error = typeof json.error === "string" ? json.error : json.error?.code;
   if (error === "insufficient_scope" || /insufficient.scope/i.test(String(json.message ?? ""))) {
     if (path === "menu/products") {
-      return new CloposProblem("Clopos filial menyusi uchun menu.products:read ruxsati kerak. Oxirgi saqlangan menyu ko‘rsatilmoqda.");
+      return new MenuPermissionError("Clopos filial menyusi uchun menu.products:read ruxsati kerak. Oxirgi saqlangan menyu ko‘rsatilmoqda.");
     }
     return new CloposProblem("Clopos Open API ruxsati yetishmaydi. Developer Portal’da inventory.stock:read scope’ini qo‘shib, ilovani filialga qayta o‘rnating.");
   }

@@ -135,6 +135,10 @@ test("Clopos API sync encrypts credentials, imports menu, and updates stock", as
       return;
     }
     const url = new URL(request.url, "http://localhost");
+    if (url.pathname === "/v1/whoami") {
+      response.end(JSON.stringify({ data: { scopes: ["menu.products:read"], venues: [1] } }));
+      return;
+    }
     if (url.pathname === "/v1/menu/products") {
       if (venueStatus === "denied") {
         response.writeHead(403);
@@ -415,7 +419,9 @@ test("Clopos API sync encrypts credentials, imports menu, and updates stock", as
   assert.equal((await syncMenu()).ok, false);
   assert.deepEqual(await saleState(), enabled);
   venueStatus = "denied";
-  assert.equal((await syncMenu()).ok, false);
+  const denied = await syncMenu();
+  assert.equal(denied.ok, false);
+  assert.match(denied.results[0].error, /tasdiqladi.*HTTP 403, scopes=1, venue=true/);
   assert.deepEqual(await saleState(), enabled);
   venueStatus = true;
   assert.equal((await syncMenu()).ok, true);
