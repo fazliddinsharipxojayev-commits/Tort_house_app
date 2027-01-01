@@ -1168,7 +1168,7 @@ class CloposOpenApiClient extends CloposClient {
     return pending;
   }
 
-  async login() {
+  async login(menuOnly = false) {
     const clientId = this.connection.open_api_client_id;
     const clientSecret = this.connection.open_api_client_secret;
     if (!clientId || !clientSecret) {
@@ -1182,7 +1182,13 @@ class CloposOpenApiClient extends CloposClient {
         authorization: `Basic ${basic}`,
         "content-type": "application/x-www-form-urlencoded",
       },
-      body: new URLSearchParams({ grant_type: "client_credentials" }),
+      body: new URLSearchParams({
+        grant_type: "client_credentials",
+        ...(menuOnly ? {
+          audience: `install-${this.connection.open_api_installation_id}`,
+          scope: "menu.products:read",
+        } : {}),
+      }),
     });
     const token = typeof json.access_token === "string" ? json.access_token : "";
     if (!token) {
@@ -1191,6 +1197,8 @@ class CloposOpenApiClient extends CloposClient {
       }
       throw new CloposProblem(`Clopos Open API token bermadi (${status}).`);
     }
+    // A narrowly scoped token belongs to this menu read only, never the stock client.
+    if (menuOnly) return token;
     const life = Math.max(Number(json.expires_in) || 3600, 300);
     await this.pool.query(
       `insert into clopos_tokens (branch_id, token, expires_at, open_api_token, open_api_expires_at)
@@ -1211,7 +1219,7 @@ class CloposOpenApiClient extends CloposClient {
     const url = `${this.base}/v1/${path}${query.size ? `?${query}` : ""}`;
     let rejected = "";
     for (let attempt = 0; ; attempt += 1) {
-      const token = await this.token(rejected);
+      const token = this.menuToken ?? await this.token(rejected);
       const { status, json } = await this.send(url, {
         headers: {
           accept: "application/json",
@@ -1221,7 +1229,7 @@ class CloposOpenApiClient extends CloposClient {
         },
       });
       if (status < 400 && json.success !== false) return json;
-      if (status === 401 && attempt < 2) {
+      if (!this.menuToken && status === 401 && attempt < 2) {
         rejected = token;
         this.connection.open_api_token = "";
         await this.pool.query(
@@ -1232,6 +1240,12 @@ class CloposOpenApiClient extends CloposClient {
       }
       const problem = openApiError(status, json, path);
       if (path === "menu/products" && problem instanceof MenuPermissionError) {
+        // An app token can still see the old grants after a reinstall.
+        // Ask Clopos to explicitly authorize just the installation's menu.
+        if (!this.menuToken) {
+          this.menuToken = await this.login(true).catch(() => null);
+          if (this.menuToken) continue;
+        }
         // Check the actual installation grant. Never return raw auth responses.
         const identity = await this.get("whoami", {}).catch(() => null);
         const grant = identity?.data ?? identity;

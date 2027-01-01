@@ -111,6 +111,7 @@ test("Clopos API sync encrypts credentials, imports menu, and updates stock", as
 
   let stockRows = [{ id: 34, quantity: 5 }];
   let venueStatus = false;
+  let scopedMenu = false;
   const openApiStockRows = [
     { id: 501, productId: 34, storageId: 1, quantity: 5, reserved: 2 },
     { id: 502, productId: 34, storageId: 2, quantity: 3, reserved: 1 },
@@ -131,6 +132,14 @@ test("Clopos API sync encrypts credentials, imports menu, and updates stock", as
     if (request.url === "/oauth/token") {
       assert.equal(request.headers.authorization, `Basic ${Buffer.from("open-client:open-secret").toString("base64")}`);
       assert.equal(new URLSearchParams(body).get("grant_type"), "client_credentials");
+      const params = new URLSearchParams(body);
+      if (params.has("audience")) {
+        assert.equal(params.get("audience"), "install-8400b1a2-1c3d-4e5f-9a8b-7c6d5e4f3a2b");
+        assert.equal(params.get("scope"), "menu.products:read");
+        if (scopedMenu) response.end(JSON.stringify({ access_token: "scoped-test" }));
+        else response.writeHead(400).end(JSON.stringify({ error: "invalid_scope" }));
+        return;
+      }
       response.end(JSON.stringify({ access_token: "open-test-token", expires_in: 3600 }));
       return;
     }
@@ -140,13 +149,13 @@ test("Clopos API sync encrypts credentials, imports menu, and updates stock", as
       return;
     }
     if (url.pathname === "/v1/menu/products") {
-      if (venueStatus === "denied") {
+      if (venueStatus === "denied" || (scopedMenu && request.headers.authorization !== "Bearer scoped-test")) {
         response.writeHead(403);
         response.end(JSON.stringify({ error: "insufficient_scope" }));
         return;
       }
       assert.equal(request.headers["x-venue-id"], "1");
-      assert.equal(request.headers.authorization, "Bearer open-test-token");
+      assert.equal(request.headers.authorization, scopedMenu ? "Bearer scoped-test" : "Bearer open-test-token");
       assert.equal(url.searchParams.get("sort"), "id asc");
       const items = url.searchParams.get("offset") === "0"
         ? [{ id: 12, status: true }]
@@ -423,6 +432,7 @@ test("Clopos API sync encrypts credentials, imports menu, and updates stock", as
   assert.equal(denied.ok, false);
   assert.match(denied.results[0].error, /tasdiqladi.*HTTP 403, scopes=1, venue=true/);
   assert.deepEqual(await saleState(), enabled);
+  scopedMenu = true;
   venueStatus = true;
   assert.equal((await syncMenu()).ok, true);
   assert.deepEqual(await saleState(), enabled);
